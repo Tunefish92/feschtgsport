@@ -1,0 +1,22 @@
+services:
+  # collects prices, offers and leaflets once at start, then every day at FESCHTGSPORT_AT
+  collector:
+    build: .
+    container_name: feschtgsport-collector
+    command: ["feschtgsport", "schedule", "--now"]
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+
+  # the web view: http://<server>:8080
+  web:
+    build: .
+    container_name: feschtgsport-web
+    command: ["feschtgsport", "serve", "--port", "8080"]
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data

@@ -1,0 +1,69 @@
+"""What every source module provides.
+
+A source wraps one unofficial API (or one leaflet system) and turns its
+answers into Product, Offer or Leaflet records. Each source declares:
+
+* kind: "catalog" (the online assortment with today's prices),
+  "offers" (promotions with a validity window) or "leaflets" (Flugblätter,
+  usually with the offers printed in them);
+* status: "stable" when the endpoint is in active use by maintained projects
+  as of Dec 2026, "experimental" when it could not be verified from here;
+* endpoint: the host it talks to, so a broken source is easy to find.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import AsyncIterator, ClassVar, Optional
+
+from feschtgsport.http import Http
+from feschtgsport.models import Leaflet, Offer, Product, Record
+
+
+@dataclass
+class Context:
+    http: Http
+    plz: str = field(default_factory=lambda: os.environ.get("FESCHTGSPORT_PLZ", "1010"))
+    # stop after this many records per source (for trying a source out)
+    limit: Optional[int] = None
+    # extra search terms for sources that need a query (marktguru)
+    terms: list[str] = field(default_factory=list)
+    lidl_store: Optional[str] = field(default_factory=lambda: os.environ.get("FESCHTGSPORT_LIDL_STORE"))
+
+
+class Source:
+    name: ClassVar[str]
+    chain: ClassVar[str]
+    kind: ClassVar[str]          # "catalog" | "offers" | "leaflets"
+    status: ClassVar[str] = "stable"
+    endpoint: ClassVar[str] = ""
+    description: ClassVar[str] = ""
+
+    def fetch(self, ctx: Context) -> AsyncIterator[Record]:
+        raise NotImplementedError
+
+
+class CatalogSource(Source):
+    kind = "catalog"
+
+    def fetch(self, ctx: Context) -> AsyncIterator[Product]:
+        raise NotImplementedError
+
+    async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """A live search against the chain's API (no database involved)."""
+        raise NotImplementedError
+
+
+class OfferSource(Source):
+    kind = "offers"
+
+    def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        raise NotImplementedError
+
+
+class LeafletSource(Source):
+    kind = "leaflets"
+
+    def fetch(self, ctx: Context) -> AsyncIterator[Leaflet | Offer]:
+        raise NotImplementedError

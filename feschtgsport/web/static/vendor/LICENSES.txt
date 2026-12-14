@@ -1,0 +1,4 @@
+page-flip.browser.js   StPageFlip 2.0.7, MIT License, (c) Oleg Litovski — https://github.com/Nodlik/StPageFlip
+pdf.min.mjs, pdf.worker.min.mjs   PDF.js 4.10.38, Apache License 2.0, Mozilla Foundation — https://github.com/mozilla/pdf.js
+fonts/barlow-condensed-*   Barlow Condensed, SIL Open Font License 1.1, Jeremy Tribby
+fonts/figtree-*   Figtree, SIL Open Font License 1.1, Erik Kennedy
