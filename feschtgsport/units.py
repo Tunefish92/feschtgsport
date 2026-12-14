@@ -13,28 +13,68 @@ VIENNA = ZoneInfo("Europe/Vienna")
 
 # unit as the chains write it -> (base unit, how many base units one of it is)
 UNITS: dict[str, tuple[str, float]] = {
-    "kg": ("kg", 1), "kilo": ("kg", 1), "kilogramm": ("kg", 1), "kgm": ("kg", 1),
-    "g": ("kg", 0.001), "gr": ("kg", 0.001), "gramm": ("kg", 0.001), "grm": ("kg", 0.001),
-    "dag": ("kg", 0.01), "dkg": ("kg", 0.01),
-    "l": ("l", 1), "lt": ("l", 1), "ltr": ("l", 1), "liter": ("l", 1),
-    "ml": ("l", 0.001), "mlt": ("l", 0.001), "milliliter": ("l", 0.001),
-    "cl": ("l", 0.01), "dl": ("l", 0.1),
-    "stk": ("stk", 1), "stück": ("stk", 1), "stueck": ("stk", 1), "st": ("stk", 1),
-    "piece": ("stk", 1), "pcs": ("stk", 1), "pkg": ("stk", 1), "packung": ("stk", 1),
-    "pa": ("stk", 1), "bl": ("stk", 1), "blatt": ("stk", 1), "wg": ("stk", 1), "wl": ("stk", 1),
-    "waschgang": ("stk", 1), "waschgänge": ("stk", 1), "rolle": ("stk", 1), "rollen": ("stk", 1),
-    "beutel": ("stk", 1), "tabs": ("stk", 1), "tab": ("stk", 1), "portion": ("stk", 1),
-    "portionen": ("stk", 1), "bund": ("stk", 1), "fl": ("stk", 1), "flasche": ("stk", 1),
-    "dose": ("stk", 1), "anw": ("stk", 1), "anwendung": ("stk", 1), "anwendungen": ("stk", 1),
-    "paar": ("stk", 1), "tasse": ("stk", 1), "kapseln": ("stk", 1), "kapsel": ("stk", 1),
-    "m": ("m", 1), "meter": ("m", 1), "cm": ("m", 0.01),
+    "kg": ("kg", 1),
+    "kilo": ("kg", 1),
+    "kilogramm": ("kg", 1),
+    "kgm": ("kg", 1),
+    "g": ("kg", 0.001),
+    "gr": ("kg", 0.001),
+    "gramm": ("kg", 0.001),
+    "grm": ("kg", 0.001),
+    "dag": ("kg", 0.01),
+    "dkg": ("kg", 0.01),
+    "l": ("l", 1),
+    "lt": ("l", 1),
+    "ltr": ("l", 1),
+    "liter": ("l", 1),
+    "ml": ("l", 0.001),
+    "mlt": ("l", 0.001),
+    "milliliter": ("l", 0.001),
+    "cl": ("l", 0.01),
+    "dl": ("l", 0.1),
+    "stk": ("stk", 1),
+    "stück": ("stk", 1),
+    "stueck": ("stk", 1),
+    "st": ("stk", 1),
+    "piece": ("stk", 1),
+    "pcs": ("stk", 1),
+    "pkg": ("stk", 1),
+    "packung": ("stk", 1),
+    "pa": ("stk", 1),
+    "bl": ("stk", 1),
+    "blatt": ("stk", 1),
+    "wg": ("stk", 1),
+    "wl": ("stk", 1),
+    "waschgang": ("stk", 1),
+    "waschgänge": ("stk", 1),
+    "rolle": ("stk", 1),
+    "rollen": ("stk", 1),
+    "beutel": ("stk", 1),
+    "tabs": ("stk", 1),
+    "tab": ("stk", 1),
+    "portion": ("stk", 1),
+    "portionen": ("stk", 1),
+    "bund": ("stk", 1),
+    "fl": ("stk", 1),
+    "flasche": ("stk", 1),
+    "dose": ("stk", 1),
+    "anw": ("stk", 1),
+    "anwendung": ("stk", 1),
+    "anwendungen": ("stk", 1),
+    "paar": ("stk", 1),
+    "tasse": ("stk", 1),
+    "kapseln": ("stk", 1),
+    "kapsel": ("stk", 1),
+    "m": ("m", 1),
+    "meter": ("m", 1),
+    "cm": ("m", 0.01),
 }
 
 _NUMBER = r"\d+(?:[.,]\d+)?"
 
 
 def number(text: Any) -> Optional[float]:
-    """"1,5" or "1.5" or 1.5 -> 1.5; thousands separators are not used in
+    """ "1,5" or "1.5" or 1.5 -> 1.5; thousands separators are not used in
     grocery prices, so the last separator is the decimal one."""
     if isinstance(text, bool):
         return None
@@ -47,7 +87,7 @@ def number(text: Any) -> Optional[float]:
 
 
 def money(value: Any) -> Optional[float]:
-    """"€ 1,42", "3,45 €", "1.42", 1.42 -> 1.42. Bare "-.99" style prices
+    """ "€ 1,42", "3,45 €", "1.42", 1.42 -> 1.42. Bare "-.99" style prices
     ("-,99") become 0.99."""
     if isinstance(value, str):
         value = re.sub(r"(?<!\d)[-–]([.,]\d)", r"0\1", value)
@@ -66,6 +106,7 @@ def cents(value: Any) -> Optional[float]:
 
 
 def base_unit(unit: Optional[str]) -> Optional[tuple[str, float]]:
+    """The base unit for a unit and the factor to it, e.g. g gives ("kg", 0.001); None when unknown."""
     if not unit:
         return None
     return UNITS.get(unit.strip().lower().rstrip("."))
@@ -88,11 +129,11 @@ _SIZE = re.compile(
 def parse_size(text: Optional[str]) -> tuple[Optional[float], Optional[str]]:
     """A package size as printed -> (quantity in base unit, base unit).
     "500 g" -> (0.5, "kg"); "6 x 0,5 l" -> (3.0, "l"); "10 Stück" -> (10, "stk");
-    "per kg" / "1 kg lose" -> (1, "kg"). The last size in the text wins, so
+    "per kg" / "1 kg lose" -> (1, "kg"); "per Stück" -> (1, "stk"). The last size in the text wins, so
     "Je 250 g" and "Packung 500 g" work too."""
     if not text:
         return None, None
-    text = text.replace("\xa0", " ").lower().replace("per kg", "1 kg").replace("pro kg", "1 kg")
+    text = re.sub(r"\b(?:per|pro) (?=kg\b|stück\b|stk\b)", "1 ", text.replace("\xa0", " ").lower())
     found: tuple[Optional[float], Optional[str]] = (None, None)
     for m in _SIZE.finditer(text):
         base = base_unit(m["unit"])
@@ -173,6 +214,7 @@ def to_day(value: Any) -> Optional[date]:
 
 
 def clean_text(text: Any) -> Optional[str]:
+    """Text without HTML tags and extra spaces; None when nothing is left."""
     if not isinstance(text, str):
         return None
     text = re.sub(r"<[^>]+>", " ", text)

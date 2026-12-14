@@ -4,6 +4,7 @@ keyed by host + path prefix, and checks what was asked."""
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, Callable
 
 import httpx
@@ -52,6 +53,7 @@ class Router:
 
 class Seq(list):
     """Answers given one per call."""
+
     _sequence = True
 
 
@@ -72,3 +74,11 @@ async def collect_all(gen) -> list:
 
 
 Answer = Callable[[httpx.Request], Any]
+
+
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch):
+    """Removes every FESCHTGSPORT_ variable, so tests start from the defaults."""
+    for name in list(os.environ):
+        if name.startswith("FESCHTGSPORT_"):
+            monkeypatch.delenv(name)

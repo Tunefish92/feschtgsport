@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "feschtgsport"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Collects Austrian supermarket prices, promotions and leaflets from the chains' unofficial APIs."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -28,8 +28,11 @@ feschtgsport = "feschtgsport.cli:main"
 [tool.setuptools.packages.find]
 include = ["feschtgsport*"]
 
+[tool.setuptools.dynamic]
+version = { attr = "feschtgsport.__version__" }
+
 [tool.setuptools.package-data]
-"feschtgsport.web" = ["static/*", "static/vendor/*", "static/fonts/*"]
+"feschtgsport.web" = ["dist/**/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

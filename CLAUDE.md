@@ -1,43 +1,87 @@
 # Feschtgsport
 
 Python 3.11+ async collector for Austrian supermarket prices, promotions and
-leaflets. It uses SQLite storage and a FastAPI web view.
+leaflets, with SQLite storage, a FastAPI web API with an admin area, and a React
+client that the same app serves.
 
 ## Commands
 
 ```bash
 python -m pip install -e ".[dev]"
-pytest
+pytest && ruff check . && ruff format --check .
 python -m feschtgsport sources
-python -m feschtgsport try lidl-flugblatt --limit 2
-python -m feschtgsport collect --plz 9020
-python -m feschtgsport serve
+python -m feschtgsport try lidl-flugblatt --limit 2    # asks the real service
+python -m feschtgsport serve --port 8097 --no-schedule
+
+cd client
+npm ci
+npm run dev              # :5173, passes /api on to 127.0.0.1:8097 (FESCHTGSPORT_BACKEND)
+npm test && npm run lint && npm run format:check && npm run build
+
+docker build -t feschtgsport:dev . && scripts/smoke-test.sh feschtgsport:dev
+scripts/unraid-bundle.sh # image + installer into dist/unraid/
 ```
 
 ## Structure
 
-- `feschtgsport/` contains CLI, models, HTTP handling, units, storage and the
-  FastAPI application.
-- `feschtgsport/sources/` contains one unofficial API implementation per source.
-- `tests/` contains the offline pytest suite; default tests must use recorded or
-  synthetic payloads rather than live services.
+- `feschtgsport/`: CLI, models, HTTP handling, units, SQLite storage.
+  `collector.py` runs sources, `runner.py` runs jobs in the background and on
+  schedule, `settings.py` holds settings and the three schedules.
+- `feschtgsport/sources/`: one unofficial API per module, plus readers for the
+  leaflet publishers (`publitas.py`, `ipaper.py`, `brochures.py`).
+- `feschtgsport/web/`: FastAPI. `public.py` needs no login, `admin.py` does.
+  `dist/` is the built client (not committed).
+- `client/`: React 19, TypeScript, Vite, plain CSS. One folder per page.
+- `tests/`: offline pytest suite. Client tests lie next to the code.
+- `unraid/`: template, icon and installer (port 8097).
 
 ## Engineering rules
 
 - Read `pyproject.toml` before dependency or test changes.
 - Preserve source isolation: one source failure must not stop other collectors.
 - Keep third-party API requests conservative, use the existing HTTP retry
-  behavior and respect rate limits.
-- Document public functions and types with clear docstrings. Format touched
-  Python files with Ruff when it is available.
+  behavior and respect rate limits. Do not try to get around a shop that blocks
+  automated access (Müller).
+- Default tests never ask live services; use synthetic or recorded payloads and
+  the fixtures in `tests/conftest.py`.
+- `client/src/api/types.ts` mirrors `feschtgsport/web/schemas.py` and
+  `settings.py`; change both together.
+- A new setting needs: the field in `settings.py` with a default and validation,
+  a place in the admin area, a row in the README, and, if it has an environment
+  variable, `.env.example`, `docker-compose.yml` and `unraid/feschtgsport.xml`.
+  The admin password is no setting; it stays an environment variable.
+- Endpoints below `/api/admin` go into the router in `web/admin.py`, which
+  checks the login. Changes need the `X-Feschtgsport` header.
+- The page's look follows the LanCraft website: colours, fonts and radii come from
+  `client/src/styles/tokens.css`, never a literal in a component. A chain's own
+  colours lie in `client/src/lib/chains.ts` (contrast at least 4.5:1).
+- The start page reads everything but the leaflets and the status from
+  `/api/dashboard`. Old prices of marktguru and clearance items are often wrong,
+  so it leaves them out; keep it that way.
+- The page runs no code or fonts from other sites (the CSP in `web/app.py`
+  enforces it). Only pictures may come straight from the chains; covers, PDFs and
+  pictures of hosts that refuse other sites go through `web/media.py`.
+- Interface text is German, code and documents are English.
+- Every function, method and type has a docstring (doc comment in TypeScript).
+  Run `ruff format`, `ruff check` and Prettier on what you touched.
 - Check new or upgraded dependencies with the vulnerability-check skill first.
-- Never commit `.env`, credentials, tokens, passwords or collected personal data.
-- Update `README.md` or add a focused document when a source, endpoint or
-  architecture changes.
-- Run `pytest` after code or test changes.
+- Never commit `.env`, `admin.env`, credentials, tokens, passwords or collected
+  personal data.
+- Update `README.md` when a source, endpoint or the architecture changes, and
+  `CHANGELOG.md` when users notice a change.
+- Run `pytest` and, after client changes, `npm test`, `npm run lint` and
+  `npm run build`.
+
+## Versions held back on purpose
+
+TypeScript stays on 6.0 until typescript-eslint supports 7 (it allows `<6.1`).
+The version lies in `feschtgsport/__init__.py` and `client/package.json`.
 
 ## Git
 
 The repository uses `main`; keep changes small and use `feature/<topic>` or
 `fix/<topic>` branches for risky work. Commit subjects use
 `Area: what changed`. Do not push or publish unless the user explicitly asks.
+A pushed `v*` tag publishes the image to ghcr.io.
+
+Keep `.github/copilot-instructions.md` in step with this file.

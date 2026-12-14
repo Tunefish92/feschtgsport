@@ -7,3 +7,13 @@ dist/
 .venv/
 .env
 data/
+admin.env
+docker-compose.override.yml
+node_modules/
+.ruff_cache/
+# built client and the files its build copies from node_modules
+feschtgsport/web/dist/
+client/public/swagger/
+client/public/pdfjs/
+client/public/licenses.txt
+*.tsbuildinfo

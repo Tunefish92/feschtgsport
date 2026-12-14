@@ -26,8 +26,11 @@ from feschtgsport.sources.base import Context
 
 log = logging.getLogger(__name__)
 
+EMPTY_SPREADS = 4  # double pages without a product after which the rest is not asked for
+
 
 def spreads(num_pages: int) -> list[str]:
+    """The names Publitas gives the double pages of a publication: 5 -> ["1", "2-3", "4-5"]."""
     if num_pages <= 0:
         return []
     out = ["1"]
@@ -37,6 +40,7 @@ def spreads(num_pages: int) -> list[str]:
 
 
 def _photo(product: dict, base: str) -> Optional[str]:
+    """The largest picture of a product printed in a leaflet, as a full address."""
     photos = product.get("photoUrls") or product.get("photos") or []
     url = None
     if photos and isinstance(photos[0], dict):
@@ -49,38 +53,70 @@ def _photo(product: dict, base: str) -> Optional[str]:
     return url
 
 
-def hotspot_offers(hotspots: list, *, source: str, chain: str, leaflet: Leaflet, base: str) -> list[Offer]:
-    out = []
-    for h in hotspots or []:
-        if not isinstance(h, dict):
+def hotspot_products(hotspots: list) -> list[dict]:
+    """The products behind the clickable areas of a double page; links and pictures are left out."""
+    products: list[dict] = []
+    for hotspot in hotspots or []:
+        if not isinstance(hotspot, dict):
             continue
-        for p in h.get("products") or ([h.get("product")] if isinstance(h.get("product"), dict) else []):
-            title = units.clean_text(p.get("title") or p.get("name"))
-            if not title:
-                continue
-            brand = units.clean_text(p.get("brand") or p.get("brandName"))
-            full = units.money(p.get("price"))
-            discounted = units.money(p.get("discountedPrice") or p.get("salePrice"))
-            price = discounted if discounted is not None else full
-            regular = full if discounted is not None and full and full > discounted else None
-            ident = str(p.get("webshopIdentifier") or p.get("id") or p.get("sku") or "")
-            key = ident or hashlib.sha1(f"{title}|{price}".encode()).hexdigest()[:12]
-            description = units.clean_text(p.get("description"))
-            unit_price, unit = units.parse_unit_price(description)
-            out.append(Offer(
-                source=source, chain=chain, id=f"{leaflet.id}:{key}", title=title, brand=brand,
-                description=description, price=price, regular_price=regular,
-                unit_price=unit_price, unit=unit,
-                valid_from=leaflet.valid_from, valid_to=leaflet.valid_to,
-                product_id=ident or None, leaflet_id=leaflet.id, region=leaflet.region,
-                url=p.get("webshopUrl") or p.get("url") or leaflet.url, image=_photo(p, base), raw=p,
-            ))
+        single = hotspot.get("product")
+        products += hotspot.get("products") or ([single] if isinstance(single, dict) else [])
+    return [product for product in products if isinstance(product, dict)]
+
+
+def hotspot_offers(hotspots: list, *, source: str, chain: str, leaflet: Leaflet, base: str) -> list[Offer]:
+    """The products on a double page as offers that are valid as long as the leaflet."""
+    out = []
+    for p in hotspot_products(hotspots):
+        title = units.clean_text(p.get("title") or p.get("name"))
+        if not title:
+            continue
+        brand = units.clean_text(p.get("brand") or p.get("brandName"))
+        full = units.money(p.get("price"))
+        discounted = units.money(p.get("discountedPrice") or p.get("salePrice"))
+        price = discounted if discounted is not None else full
+        regular = full if discounted is not None and full and full > discounted else None
+        ident = str(p.get("webshopIdentifier") or p.get("id") or p.get("sku") or "")
+        key = ident or hashlib.sha1(f"{title}|{price}".encode()).hexdigest()[:12]
+        description = units.clean_text(p.get("description"))
+        unit_price, unit = units.parse_unit_price(description)
+        out.append(
+            Offer(
+                source=source,
+                chain=chain,
+                id=f"{leaflet.id}:{key}",
+                title=title,
+                brand=brand,
+                description=description,
+                price=price,
+                regular_price=regular,
+                unit_price=unit_price,
+                unit=unit,
+                valid_from=leaflet.valid_from,
+                valid_to=leaflet.valid_to,
+                product_id=ident or None,
+                leaflet_id=leaflet.id,
+                region=leaflet.region,
+                url=p.get("webshopUrl") or p.get("url") or leaflet.url,
+                image=_photo(p, base),
+                raw=p,
+            )
+        )
     return out
 
 
-async def read_publication(ctx: Context, base: str, *, source: str, chain: str, leaflet_id: str,
-                           title: str, valid_from: Optional[date], valid_to: Optional[date],
-                           region: Optional[str] = None) -> AsyncIterator[Leaflet | Offer]:
+async def read_publication(
+    ctx: Context,
+    base: str,
+    *,
+    source: str,
+    chain: str,
+    leaflet_id: str,
+    title: str,
+    valid_from: Optional[date],
+    valid_to: Optional[date],
+    region: Optional[str] = None,
+) -> AsyncIterator[Leaflet | Offer]:
     """The leaflet record, then every product hotspot in it. Nothing when the
     publication does not exist (yet)."""
     base = base.rstrip("/")
@@ -90,19 +126,29 @@ async def read_publication(ctx: Context, base: str, *, source: str, chain: str, 
     num_pages = data.get("numPages") or len(data.get("pages") or []) or 0
     config = data.get("config") or {}
     images = await pages.publitas_pages(ctx, base, num_pages)
-    leaflet = Leaflet(source=source, chain=chain, id=leaflet_id,
-                      title=config.get("publicationTitle") or data.get("title") or title,
-                      valid_from=valid_from, valid_to=valid_to, url=base,
-                      pdf_url=data.get("downloadPdfUrl") or config.get("downloadPdfUrl"),
-                      pages=num_pages or None, region=region, page_images=images or None,
-                      raw={k: data.get(k) for k in ("numPages", "title")})
+    leaflet = Leaflet(
+        source=source,
+        chain=chain,
+        id=leaflet_id,
+        title=title,  # the publication's own title is an internal one ("flipbook_kw51_26_0")
+        valid_from=valid_from,
+        valid_to=valid_to,
+        url=base,
+        pdf_url=data.get("downloadPdfUrl") or config.get("downloadPdfUrl"),
+        pages=num_pages or None,
+        region=region,
+        page_images=images or None,
+        raw={k: data.get(k) for k in ("numPages", "title")},
+    )
     yield leaflet
 
     seen: set[str] = set()
     inline = [s for s in data.get("spreads") or [] if isinstance(s, dict) and s.get("hotspots")]
     batches = [s["hotspots"] for s in inline]
     if not batches:
-        for spread in spreads(num_pages):
+        for position, spread in enumerate(spreads(num_pages)):
+            if position >= EMPTY_SPREADS and not any(hotspot_products(batch) for batch in batches):
+                break  # this leaflet is pictures only, as BILLA's and HOFER's were in December 2026
             try:
                 hs = await ctx.http.get_json(f"{base}/page/{spread}/hotspots_data.json", ok=(403, 404))
             except SourceError as exc:

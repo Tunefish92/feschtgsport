@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Feschtgsport</Name>
+  <Repository>ghcr.io/tunefish92/feschtgsport:latest</Repository>
+  <Registry>https://github.com/Tunefish92/feschtgsport/pkgs/container/feschtgsport</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Tunefish92/feschtgsport/issues</Support>
+  <Project>https://github.com/Tunefish92/feschtgsport</Project>
+  <ReadMe>https://github.com/Tunefish92/feschtgsport#readme</ReadMe>
+  <Overview>Leaflets, offers and prices of Austrian supermarkets and drugstores on one page: BILLA, SPAR, HOFER, LIDL, PENNY, MPREIS, dm, BIPA and more.&#xD;
+&#xD;
+Flip through the current leaflets of your region like paper, search all running offers, and compare one article across chains with its price history. The data comes from the chains' own shops and apps and is collected at the times you choose, separately for articles, offers and leaflets.&#xD;
+&#xD;
+Everything is configured in the admin area, which needs the password set below. Leaflets and prices can be read by everyone who reaches the port, so keep it in your home network. The page is in German.</Overview>
+  <Category>Productivity: Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Tunefish92/unraid-templates/main/templates/feschtgsport.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Tunefish92/feschtgsport/main/unraid/feschtgsport.png</Icon>
+  <License>MIT</License>
+  <ExtraSearchTerms>supermarket prices austria flugblatt aktionen billa spar hofer lidl price history</ExtraSearchTerms>
+
+  <Config Name="WebUI Port" Target="8080" Default="8097" Mode="tcp" Description="Port of the web page." Type="Port" Display="always" Required="true" Mask="false">8097</Config>
+
+  <Config Name="Data Path" Target="/data" Default="/mnt/user/appdata/feschtgsport" Mode="rw" Description="Database with the price history, and small leaflet covers. Allow a few hundred MB." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/feschtgsport</Config>
+
+  <Config Name="Admin Password" Target="FESCHTGSPORT_ADMIN_PASSWORD" Default="" Mode="" Description="Opens the admin area (Verwaltung), where postcode, schedules and sources are set. Empty: the admin area stays off." Type="Variable" Display="always" Required="false" Mask="true"/>
+
+  <Config Name="Postcode" Target="FESCHTGSPORT_PLZ" Default="1010" Mode="" Description="Austrian postcode for regional leaflets and offers. A value saved in the admin area counts more." Type="Variable" Display="always" Required="false" Mask="false">1010</Config>
+
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID that owns the data path; the app runs as this user. Unraid default: 99 (nobody)." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID that owns the data path. Unraid default: 100 (users)." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+</Container>

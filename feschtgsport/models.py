@@ -42,6 +42,7 @@ class Product:
     raw: Optional[dict[str, Any]] = field(default=None, repr=False, compare=False)
 
     def as_dict(self, raw: bool = False) -> dict:
+        """The product as a plain dict; the shop's own data (``raw``) only when asked for."""
         d = asdict(self)
         if not raw:
             d.pop("raw")
@@ -75,7 +76,32 @@ class Offer:
     image: Optional[str] = None
     raw: Optional[dict[str, Any]] = field(default=None, repr=False, compare=False)
 
+    @classmethod
+    def from_product(cls, product: Product, source: str) -> "Offer":
+        """The promotion running on a catalogue article, for shops that have no separate promotion list."""
+        return cls(
+            source=source,
+            chain=product.chain,
+            id=product.id,
+            title=product.name,
+            brand=product.brand,
+            price=product.price,
+            regular_price=product.regular_price,
+            unit_price=product.unit_price,
+            unit=product.unit,
+            size_text=product.size_text,
+            valid_from=product.promotion_from,
+            valid_to=product.promotion_to,
+            conditions=product.promotion_text,
+            product_id=product.id,
+            category=product.category,
+            url=product.url,
+            image=product.image,
+            raw=product.raw,
+        )
+
     def as_dict(self, raw: bool = False) -> dict:
+        """The offer as a plain dict; the shop's own data (``raw``) only when asked for."""
         d = asdict(self)
         if not raw:
             d.pop("raw")
@@ -102,6 +128,7 @@ class Leaflet:
     raw: Optional[dict[str, Any]] = field(default=None, repr=False, compare=False)
 
     def as_dict(self, raw: bool = False) -> dict:
+        """The leaflet as a plain dict; the publisher's own data (``raw``) only when asked for."""
         d = asdict(self)
         if not raw:
             d.pop("raw")

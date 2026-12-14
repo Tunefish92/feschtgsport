@@ -19,6 +19,8 @@ SHOP = ReweShop("billa", "https://shop.billa.at", BILLA_FALLBACK)
 
 
 class BillaCatalog(ReweCatalog):
+    """Articles of the BILLA online shop."""
+
     name = "billa"
     chain = "billa"
     shop = SHOP
@@ -27,6 +29,8 @@ class BillaCatalog(ReweCatalog):
 
 
 class BillaOffers(ReweOffers):
+    """Articles on promotion in the BILLA online shop."""
+
     name = "billa-aktionen"
     chain = "billa"
     shop = SHOP
@@ -44,19 +48,29 @@ def leaflet_weeks(today: date) -> list[tuple[int, int, date]]:
 
 
 class _BillaLeaflets(LeafletSource):
+    """What the BILLA and BILLA PLUS leaflets have in common; they differ in the Publitas group and name."""
+
     group: str
     prefix: str
     label: str
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet | Offer]:
+        """Reads the leaflets of the weeks around today, whose addresses follow from week and province."""
         region = province_slug(ctx.plz)
         n = 0
         for year, week, thursday in leaflet_weeks(date.today()):
             slug = f"{self.prefix}_kw{week}_{year}_{region}"
             async for rec in publitas.read_publication(
-                    ctx, f"https://view.publitas.com/{self.group}/{slug}", source=self.name, chain=self.chain,
-                    leaflet_id=slug, title=f"{self.label} Flugblatt KW {week}", valid_from=thursday,
-                    valid_to=thursday + timedelta(days=6), region=region):
+                ctx,
+                f"https://view.publitas.com/{self.group}/{slug}",
+                source=self.name,
+                chain=self.chain,
+                leaflet_id=slug,
+                title=f"{self.label} Flugblatt KW {week}",
+                valid_from=thursday,
+                valid_to=thursday + timedelta(days=6),
+                region=region,
+            ):
                 yield rec
                 n += 1
                 if ctx.limit and n >= ctx.limit:
@@ -64,16 +78,20 @@ class _BillaLeaflets(LeafletSource):
 
 
 class BillaLeaflets(_BillaLeaflets):
+    """Leaflets of BILLA."""
+
     name = "billa-flugblatt"
     chain = "billa"
     group, prefix, label = "billa-at", "billa_fb", "BILLA"
     endpoint = "view.publitas.com/billa-at"
-    description = "BILLA leaflets for your province, with page images and every product printed in them."
+    description = "BILLA leaflets for your province, with page images."
 
 
 class BillaPlusLeaflets(_BillaLeaflets):
+    """Leaflets of BILLA PLUS."""
+
     name = "billa-plus-flugblatt"
     chain = "billa-plus"
     group, prefix, label = "billa-plus", "billa_plus_fb", "BILLA PLUS"
     endpoint = "view.publitas.com/billa-plus"
-    description = "BILLA PLUS leaflets for your province, with page images and every product printed in them."
+    description = "BILLA PLUS leaflets for your province, with page images."

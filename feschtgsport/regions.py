@@ -27,10 +27,19 @@ def province_slug(plz: Optional[str]) -> str:
         return "vorarlberg"
     if plz[:2] == "99":
         return "tirol"
-    return {"1": "wien", "2": "niederoesterreich", "3": "niederoesterreich",
-            "4": "oberoesterreich", "5": "salzburg", "6": "tirol", "7": "burgenland",
-            "8": "steiermark", "9": "kaernten"}.get(plz[:1], "wien")
+    return {
+        "1": "wien",
+        "2": "niederoesterreich",
+        "3": "niederoesterreich",
+        "4": "oberoesterreich",
+        "5": "salzburg",
+        "6": "tirol",
+        "7": "burgenland",
+        "8": "steiermark",
+        "9": "kaernten",
+    }.get(plz[:1], "wien")
 
 
 def province_name(plz: Optional[str]) -> str:
+    """The German name of the province a postcode lies in."""
     return PROVINCES[province_slug(plz)]

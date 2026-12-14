@@ -1,0 +1,629 @@
+/* hero: aurora over a receding grid, with the page's own question and the search */
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 24px;
+  align-items: center;
+  min-height: 480px;
+  margin-top: calc(-1 * (var(--nav-h) + var(--nav-gap) + 28px));
+  padding: calc(var(--nav-h) + 60px) 0 96px;
+  isolation: isolate;
+}
+
+.hero-sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(50% - 50vw);
+  overflow: hidden;
+  background:
+    radial-gradient(34% 60% at 14% 22%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 72%),
+    radial-gradient(30% 56% at 86% 12%, color-mix(in srgb, var(--violet) 28%, transparent), transparent 72%),
+    radial-gradient(36% 52% at 56% 44%, color-mix(in srgb, var(--aurora) 17%, transparent), transparent 72%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent);
+}
+
+.hero-sky::before {
+  content: "";
+  position: absolute;
+  top: 74%;
+  left: -50%;
+  right: -50%;
+  height: 80%;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--accent) 38%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 38%, transparent) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, transparent 80%);
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, transparent 80%);
+  opacity: 0.5;
+  transform: perspective(420px) rotateX(64deg);
+  transform-origin: top center;
+}
+
+.hero-sky::after {
+  content: "";
+  position: absolute;
+  top: 74%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 5%,
+    color-mix(in srgb, var(--accent) 70%, transparent) 50%,
+    transparent 95%
+  );
+  opacity: 0.6;
+}
+
+.hero-text {
+  min-width: 0;
+}
+
+.hero-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 20px;
+  padding: 7px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--text-dim);
+  font: 600 0.76rem/1.5 var(--font-mono);
+}
+
+.hero-state::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #35d399;
+  box-shadow: 0 0 0 3px rgb(53 211 153 / 0.25);
+}
+
+.hero-state-busy::before {
+  background: #ffb020;
+  box-shadow: 0 0 0 3px rgb(255 176 32 / 0.25);
+  animation: blink 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.35;
+  }
+}
+
+.hero h1 {
+  font-size: var(--fs-hero);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.hero-tagline {
+  max-width: 34rem;
+  margin: 18px 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-lg);
+  line-height: 1.55;
+}
+
+.hero-search {
+  display: flex;
+  max-width: 620px;
+  margin-top: 28px;
+  padding: 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.hero-search:focus-within {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 4px var(--accent-soft),
+    var(--shadow-lg);
+}
+
+.hero-search .search {
+  flex: 1;
+}
+
+.hero-search input,
+.hero-search input:focus-visible {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.hero-search .button {
+  padding-inline: 24px;
+}
+
+.hero-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 12px 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.hero-words a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hero-words a:hover {
+  text-decoration: underline;
+}
+
+/* three of today's leaflets, held like a hand of cards */
+.fan {
+  position: relative;
+  height: 350px;
+}
+
+.fan a {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 224px;
+  aspect-ratio: 3 / 4;
+  margin-left: -112px;
+  overflow: hidden;
+  border: 5px solid #fff;
+  border-radius: 14px;
+  background: var(--surface-3);
+  box-shadow: 0 30px 50px -24px rgb(5 15 35 / 0.65);
+  transform: translateX(var(--shift)) rotate(var(--turn));
+  transform-origin: 50% 110%;
+  transition: transform 0.45s var(--ease);
+}
+
+.fan a:nth-child(1) {
+  --shift: -112px;
+  --turn: -11deg;
+}
+
+.fan a:nth-child(2) {
+  --shift: 112px;
+  --turn: 11deg;
+}
+
+.fan a:nth-child(3) {
+  --shift: 0px;
+  --turn: 0deg;
+}
+
+.fan a:hover,
+.fan a:focus-visible {
+  transform: translateX(var(--shift)) translateY(-14px) rotate(var(--turn));
+}
+
+.fan img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+/* key figures, standing on the horizon */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: -62px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.figure {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  min-height: 98px;
+  padding: 18px 20px;
+}
+
+.figure-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--accent-soft), color-mix(in srgb, var(--aurora) 12%, transparent));
+  color: var(--accent);
+}
+
+.figure a {
+  text-decoration: none;
+}
+
+.figure a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-lg);
+}
+
+.figure strong {
+  display: block;
+  font: 700 1.75rem/1.1 var(--font-display);
+}
+
+.figure span span {
+  color: var(--text-dim);
+  font-size: 0.86rem;
+}
+
+/* the parts below */
+.home-part {
+  margin-top: 64px;
+}
+
+.part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px 20px;
+  margin-bottom: 20px;
+}
+
+.part-head .eyebrow {
+  margin-bottom: 10px;
+}
+
+.part-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--accent);
+  font: 600 var(--fs-sm) / 1.2 var(--font-display);
+  text-decoration: none;
+}
+
+.part-link .icon {
+  width: 17px;
+  height: 17px;
+  transition: transform 0.25s var(--ease);
+}
+
+.part-link:hover .icon {
+  transform: translateX(4px);
+}
+
+.home-deals {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* a row that scrolls sideways and shows a part of the next card */
+.rail {
+  display: grid;
+  grid-auto-columns: 196px;
+  grid-auto-flow: column;
+  gap: 18px;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 6px var(--gutter) 22px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--gutter);
+  scroll-snap-type: x proximity;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.rail > li {
+  scroll-snap-align: start;
+}
+
+.home-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.home-pair .panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0;
+}
+
+.home-pair .panel h2 {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+
+.home-pair .panel > p {
+  color: var(--text-dim);
+}
+
+.home-pair .eyebrow {
+  align-self: flex-start;
+}
+
+.mini {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mini li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 80px;
+  padding: 11px 10px;
+  border-top: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.mini li:hover {
+  background: var(--accent-soft);
+}
+
+.mini-picture {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 4px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #fff;
+  color: #b9c6d8;
+}
+
+.mini-picture img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.mini h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0 0 5px;
+  font: 600 0.92rem/1.35 var(--font-body);
+  letter-spacing: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mini h3 a {
+  text-decoration: none;
+}
+
+.mini h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.mini-price {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mini-price strong {
+  display: block;
+  font: 700 1.2rem/1.2 var(--font-display);
+}
+
+.mini-price span {
+  color: var(--text-dim);
+  font-size: 0.82rem;
+}
+
+.mini-price b {
+  color: var(--good);
+}
+
+/* one tile per chain; the bar compares the number of offers */
+.chain-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chain-tile {
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.chain-tile > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chain-tile .chain {
+  font-size: 0.92rem;
+}
+
+.chain-tile a {
+  text-decoration: none;
+}
+
+.chain-tile a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-lg);
+}
+
+.chain-tile strong {
+  font: 700 1.25rem/1.2 var(--font-display);
+}
+
+.chain-tile small,
+.chain-tile p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 0.84rem;
+}
+
+.bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--aurora));
+}
+
+@media (max-width: 1080px) {
+  .hero {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+
+  .fan a {
+    width: 176px;
+    margin-left: -88px;
+  }
+
+  .fan a:nth-child(1) {
+    --shift: -66px;
+  }
+
+  .fan a:nth-child(2) {
+    --shift: 66px;
+  }
+
+  .home-deals {
+    grid-template-columns: none;
+    grid-auto-columns: 206px;
+    grid-auto-flow: column;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 6px var(--gutter) 22px;
+    overflow-x: auto;
+    scroll-padding-inline: var(--gutter);
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+
+  .home-deals > li {
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    padding: calc(var(--nav-h) + 34px) 0 92px;
+  }
+
+  .fan {
+    display: none; /* the leaflets follow a little further down */
+  }
+
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .home-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .chain-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .chain-tile {
+    padding: 13px;
+  }
+
+  .chain-tile > div:first-child {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .hero {
+    margin-inline: 0;
+  }
+
+  .hero-search .button {
+    padding-inline: 16px;
+  }
+
+  .figure {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 15px;
+  }
+
+  .figure-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .figure-icon .icon {
+    width: 19px;
+    height: 19px;
+  }
+
+  .figure strong {
+    font-size: 1.5rem;
+  }
+
+  .home-part {
+    margin-top: 46px;
+  }
+
+  .home-deals,
+  .rail {
+    grid-auto-columns: 164px;
+    gap: 12px;
+  }
+
+  .mini li {
+    grid-template-columns: 50px minmax(0, 1fr) auto;
+    gap: 11px;
+    padding-inline: 2px;
+  }
+
+  .mini-picture {
+    width: 50px;
+    height: 50px;
+  }
+}

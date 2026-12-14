@@ -1,17 +1,17 @@
 """SPAR, EUROSPAR, INTERSPAR and Maximarkt.
 
-Two APIs, both without a login:
-
-* The FactFinder search behind interspar.at, which can list the whole
-  assortment in a few pages (catalogue):
-    GET search-spar.spar-ics.com/fact-finder/rest/v4/search/products_lmos_at?query=*&q=*&page=1&hitsPerPage=2000
-* The SPAR app API (promotions, live search and leaflets):
+The SPAR app's API serves everything, without a login:
     GET api-scp.spar-ics.com/mobile/b2c/apps/spar/v1/spar-app-at/v9/public/productworld/productsearch/{page}
-        ?query=&smartSearch=false&filter=inAngebot:true      (32 hits a page, pages from 1)
-    GET .../public/catalog                                     (leaflets per province)
+        ?query=&smartSearch=false[&filter=inAngebot:true]      (always 32 hits a page, pages from 1)
+    GET .../public/catalog                                      (leaflets per province)
+An empty query lists the whole assortment (about 43,000 articles, 1,360 pages).
+`stattPrice` is the price before a promotion. The leaflets are iPaper
+flipbooks (see ipaper.py).
 
-References: badlogic/heissepreise (stores/spar.js, FactFinder),
-Samxel/rabatt-mcp (rabatt/chains/spar.py, app API).
+The FactFinder search behind interspar.at, used here until December 2026,
+lost its Austrian channel ("Channel 'products_lmos_at' does not exist").
+
+Reference: Samxel/rabatt-mcp (rabatt/chains/spar.py).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import date, timedelta
-from typing import Any, AsyncIterator, Optional
+from typing import AsyncIterator, Optional
 
 from feschtgsport import units
 from feschtgsport.models import Leaflet, Offer, Product
@@ -29,79 +29,19 @@ from feschtgsport.sources.base import CatalogSource, Context, LeafletSource, Off
 
 log = logging.getLogger(__name__)
 
-FACTFINDER = "https://search-spar.spar-ics.com/fact-finder/rest/v4/search/products_lmos_at"
 APP = "https://api-scp.spar-ics.com/mobile/b2c/apps/spar/v1/spar-app-at/v9/public"
-APP_HEADERS = {"sp-app-version": "2.14.0", "sp-app-language": "de", "sp-device-os-type": "android",
-               "sp-device-type": "phone", "sp-build": "GooglePlay"}
-FF_PAGE = 2000
-APP_PAGE = 32
+APP_HEADERS = {
+    "sp-app-version": "2.14.0",
+    "sp-app-language": "de",
+    "sp-device-os-type": "android",
+    "sp-device-type": "phone",
+    "sp-build": "GooglePlay",
+}
 MAX_LEAFLET_DAYS = 31  # longer "leaflets" are magazines and the party-service folder
 
 
-# ----------------------------------------------------------------------
-# FactFinder (catalogue)
-# ----------------------------------------------------------------------
-def _mv(values: dict, *keys: str) -> Any:
-    for k in keys:
-        v = values.get(k)
-        if v not in (None, "", []):
-            return v
-    return None
-
-
-def _ff_unit_price(text: Optional[str]) -> tuple[Optional[float], Optional[str]]:
-    """"2.84€/kg", "€ 1,42/L", "1,42 € / 1 l" -> (2.84, "kg")."""
-    if not text:
-        return None, None
-    m = re.search(r"(\d+(?:[.,]\d+)?)\s*€?\s*/\s*(\d+(?:[.,]\d+)?)?\s*([a-zA-Zä]+)", text.replace("€ ", "€"))
-    if not m:
-        return units.parse_unit_price(text)
-    return units.per_base(units.money(m[1]), m[2] or 1, m[3])
-
-
-def parse_factfinder(hit: dict) -> Optional[Product]:
-    v = hit.get("masterValues") or hit
-    pid = _mv(v, "product-number", "code", "id")
-    price = units.money(_mv(v, "price", "best-price"))
-    if not pid or price is None:
-        return None
-    title = _mv(v, "title", "brand") or ""
-    desc = _mv(v, "short-description", "name") or ""
-    name = " ".join(x for x in (title, desc) if x).strip() or str(pid)
-    size_text = _mv(v, "short-description-3", "short-description-2", "sales-unit")
-    unit_price, unit = _ff_unit_price(_mv(v, "price-per-unit", "comparison-price"))
-    if v.get("quantity-selector") and unit_price:
-        # weighed goods: "price" is per piece of the selector, the unit price is the real one
-        price = unit_price if unit == "kg" else price
-    quantity, q_unit = units.parse_size(size_text or desc)
-    if (quantity is None or q_unit != unit) and unit_price:
-        quantity, q_unit = round(price / unit_price, 3), unit
-    regular = units.money(_mv(v, "regular-price", "price-regular", "strike-price", "old-price"))
-    promo_text = _mv(v, "promotion-text", "aktions-text", "badge-text")
-    on_promo = bool(_mv(v, "is-on-promotion", "promotion", "in-angebot")) or bool(regular and regular > price)
-    url = _mv(v, "url")
-    if isinstance(url, str) and url.startswith("/"):
-        url = "https://www.interspar.at" + url
-    image = _mv(v, "image-url", "image")
-    category = _mv(v, "category-name", "category-path")
-    return Product(
-        chain="spar", id=str(pid), name=name, brand=title or None, price=price,
-        regular_price=regular if regular and regular > price else None,
-        unit_price=unit_price, unit=unit, quantity=quantity if q_unit == unit or not unit else None,
-        size_text=size_text, on_promotion=on_promo,
-        promotion_text=promo_text if isinstance(promo_text, str) else None,
-        gtin=str(_mv(v, "ean", "gtin", "ean-number")) if _mv(v, "ean", "gtin", "ean-number") else None,
-        category=" / ".join(category) if isinstance(category, list) else category,
-        bio=(v.get("biolevel") == "Bio") if v.get("biolevel") is not None else None,
-        url=url if isinstance(url, str) else None,
-        image=image if isinstance(image, str) else None, raw=hit,
-    )
-
-
-# ----------------------------------------------------------------------
-# App API (promotions, search, leaflets)
-# ----------------------------------------------------------------------
 def _app_money(m) -> Optional[float]:
+    """An amount of the app's API, which comes as whole euros and cents in separate fields."""
     if not isinstance(m, dict) or m.get("integer") is None:
         return units.money(m) if isinstance(m, (int, float, str)) else None
     value = m["integer"] + (m.get("fraction") or 0) / 100
@@ -121,40 +61,65 @@ def _find_dates(obj: dict) -> tuple:
 
 
 def parse_app_item(p: dict) -> Optional[Product]:
+    """One article of the app's API as a product, or None without id or price."""
     price = p.get("price") or p.get("storePrice") or {}
     current = _app_money(price.get("calculatedPrice"))
     if current is None or not p.get("id"):
         return None  # pre-order items and ads come without a price
-    unit_price, unit = units.per_base(_app_money(price.get("comparisonPrice_price")),
-                                      price.get("comparisonPrice_quantity"), price.get("comparisonPrice_unit"))
-    savings = _app_money(price.get("savings")) or 0
-    regular = round(current + savings, 2) if savings > 0 else None
+    unit_price, unit = units.per_base(
+        _app_money(price.get("comparisonPrice_price")),
+        price.get("comparisonPrice_quantity"),
+        price.get("comparisonPrice_unit"),
+    )
+    before = _app_money(price.get("stattPrice"))
+    if before is None:
+        before = current + (_app_money(price.get("savings")) or 0)
+    regular = round(before, 2) if before > current else None
     size_text = p.get("name3") or p.get("quantity")
     quantity, q_unit = units.parse_size(size_text)
     starts, ends = _find_dates(price)
     promo_text = units.clean_text(price.get("aktionsText") or price.get("promotionText") or p.get("badgeText"))
-    on_promo = bool(price.get("inAngebot") or price.get("hasAktionsPrice") or price.get("isPreisGesenkt")) \
+    on_promo = (
+        bool(price.get("inAngebot") or price.get("hasAktionsPrice") or price.get("isPreisGesenkt"))
         or regular is not None
-    images = p.get("images") or []
-    image = images[0].get("url") if images and isinstance(images[0], dict) else None
+    )
+    brand = units.clean_text(p.get("name1") or p.get("title"))
+    name = units.clean_text(p.get("name2") or p.get("description"))
     return Product(
-        chain="spar", id=str(p["id"]), name=(p.get("name2") or p.get("description") or "").strip() or str(p["id"]),
-        brand=p.get("name1") or p.get("title"), price=current, regular_price=regular,
-        unit_price=unit_price, unit=unit, quantity=quantity if q_unit == unit or not unit else None,
-        size_text=size_text, on_promotion=on_promo, promotion_text=promo_text,
-        promotion_from=starts, promotion_to=ends, image=image, raw=p,
+        chain="spar",
+        id=str(p["id"]),
+        name=name or brand or str(p["id"]),  # some articles carry everything in the brand field
+        brand=brand if name else None,
+        price=current,
+        regular_price=regular,
+        unit_price=unit_price,
+        unit=unit,
+        quantity=quantity if q_unit == unit or not unit else None,
+        size_text=size_text,
+        on_promotion=on_promo,
+        promotion_text=promo_text,
+        promotion_from=starts,
+        promotion_to=ends,
+        image=p.get("imageUrl"),
+        raw=p,
     )
 
 
-async def app_search(ctx: Context, query: str, *, on_sale: bool = False, limit: Optional[int] = None
-                     ) -> AsyncIterator[dict]:
+async def app_search(
+    ctx: Context, query: str, *, on_sale: bool = False, limit: Optional[int] = None
+) -> AsyncIterator[dict]:
+    """Yields the raw articles of a search in the app, page by page."""
     params: dict = {"query": query, "smartSearch": "false"}
     if on_sale:
         params["filter"] = "inAngebot:true"
     page, seen = 1, 0
     while True:
-        data = await ctx.http.get_json(f"{APP}/productworld/productsearch/{page}", params=params,
-                                       headers=APP_HEADERS, ok=(404,)) or {}
+        data = (
+            await ctx.http.get_json(
+                f"{APP}/productworld/productsearch/{page}", params=params, headers=APP_HEADERS, ok=(404,)
+            )
+            or {}
+        )
         items = data.get("items") or []
         total = data.get("totalHits") or 0
         for item in items:
@@ -166,38 +131,30 @@ async def app_search(ctx: Context, query: str, *, on_sale: bool = False, limit: 
 
 
 class SparCatalog(CatalogSource):
+    """The whole SPAR and INTERSPAR assortment, as the SPAR app lists it."""
+
     name = "spar"
     chain = "spar"
-    endpoint = "search-spar.spar-ics.com/fact-finder"
-    description = "Full SPAR/INTERSPAR online assortment with today's prices (about 30,000 articles)."
+    endpoint = "api-scp.spar-ics.com (app API)"
+    description = "Full SPAR/INTERSPAR assortment with today's prices (about 43,000 articles, takes 15 minutes)."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
-        n, page, seen_ids = 0, 1, set()
-        while True:
-            data = await ctx.http.get_json(FACTFINDER, params={"query": "*", "q": "*", "page": page,
-                                                                "hitsPerPage": FF_PAGE})
-            hits = (data or {}).get("hits") or []
-            if isinstance(hits, dict):
-                hits = hits.get("hits") or []
-            before = len(seen_ids)
-            for hit in hits:
-                prod = parse_factfinder(hit)
-                if prod and prod.id not in seen_ids:
-                    seen_ids.add(prod.id)
-                    yield prod
-                    n += 1
-                    if ctx.limit and n >= ctx.limit:
-                        return
-            paging = (data or {}).get("paging") or {}
-            last = paging.get("pageCount") or paging.get("lastPage")
-            if not hits or len(hits) < FF_PAGE or (last and page >= last) or len(seen_ids) == before:
-                return  # the last page, or the API ignored `page` and sent the same hits again
-            page += 1
+        """Reads every page of the app's product list."""
+        seen: set[str] = set()
+        async for item in app_search(ctx, ""):
+            product = parse_app_item(item)
+            if not product or product.id in seen:
+                continue
+            seen.add(product.id)
+            yield product
+            if ctx.limit and len(seen) >= ctx.limit:
+                return
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches the app's articles for a text."""
         out = []
         async for item in app_search(ctx, query, limit=limit):
-            if (p := parse_app_item(item)):
+            if p := parse_app_item(item):
                 out.append(p)
             if len(out) >= limit:
                 break
@@ -205,6 +162,8 @@ class SparCatalog(CatalogSource):
 
 
 class SparOffers(OfferSource):
+    """Articles on promotion in the SPAR app."""
+
     name = "spar-aktionen"
     chain = "spar"
     endpoint = "api-scp.spar-ics.com (app API, inAngebot:true)"
@@ -222,22 +181,40 @@ class SparOffers(OfferSource):
                 return
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        """Yields the articles on promotion as offers."""
         n = 0
         async for item in self._promotions(ctx):
             prod = parse_app_item(item)
             if not prod:
                 continue
-            yield Offer(source=self.name, chain="spar", id=prod.id, title=prod.name, brand=prod.brand,
-                        price=prod.price, regular_price=prod.regular_price, unit_price=prod.unit_price,
-                        unit=prod.unit, size_text=prod.size_text, valid_from=prod.promotion_from,
-                        valid_to=prod.promotion_to, conditions=prod.promotion_text, product_id=prod.id,
-                        image=prod.image, raw=item)
+            yield Offer(
+                source=self.name,
+                chain="spar",
+                id=prod.id,
+                title=prod.name,
+                brand=prod.brand,
+                price=prod.price,
+                regular_price=prod.regular_price,
+                unit_price=prod.unit_price,
+                unit=prod.unit,
+                size_text=prod.size_text,
+                valid_from=prod.promotion_from,
+                valid_to=prod.promotion_to,
+                conditions=prod.promotion_text,
+                product_id=prod.id,
+                image=prod.image,
+                raw=item,
+            )
             n += 1
             if ctx.limit and n >= ctx.limit:
                 return
 
 
 def parse_catalog(data: dict, province: Optional[str]) -> list[Leaflet]:
+    """The leaflets of a province (all of them without one), each once.
+
+    Leaflets valid for unusually long are left out; they are catalogues.
+    """
     out, seen = [], set()
     for region in (data or {}).get("regions") or []:
         if province and region.get("name") not in (province, None):
@@ -252,25 +229,42 @@ def parse_catalog(data: dict, province: Optional[str]) -> list[Leaflet]:
                     continue
                 seen.add(url)
                 chain_name = (kind.get("name") or "SPAR").strip()
-                out.append(Leaflet(source="spar-flugblatt", chain="spar",
-                                   id=re.sub(r"\W+", "-", url.split("//")[-1]).strip("-")[:120],
-                                   title=f"{chain_name}: {leaflet.get('name') or 'Flugblatt'}",
-                                   valid_from=starts, valid_to=ends, url=url,
-                                   pdf_url=leaflet.get("pdfUrl") or leaflet.get("pdf"),
-                                   pages=leaflet.get("pageCount"), region=region.get("name"),
-                                   cover=next((c for c in (leaflet.get("previewImage"), leaflet.get("imageUrl"),
-                                                           leaflet.get("image")) if isinstance(c, str)), None),
-                                   raw=leaflet))
+                out.append(
+                    Leaflet(
+                        source="spar-flugblatt",
+                        chain="spar",
+                        id=re.sub(r"\W+", "-", url.split("//")[-1]).strip("-")[:120],
+                        title=f"{chain_name}: {leaflet.get('name') or 'Flugblatt'}",
+                        valid_from=starts,
+                        valid_to=ends,
+                        url=url,
+                        pdf_url=leaflet.get("pdfUrl") or leaflet.get("pdf"),
+                        pages=leaflet.get("pageCount"),
+                        region=region.get("name"),
+                        cover=next(
+                            (
+                                c
+                                for c in (leaflet.get("previewImage"), leaflet.get("imageUrl"), leaflet.get("image"))
+                                if isinstance(c, str)
+                            ),
+                            None,
+                        ),
+                        raw=leaflet,
+                    )
+                )
     return out
 
 
 class SparLeaflets(LeafletSource):
+    """Leaflets of SPAR, EUROSPAR and INTERSPAR."""
+
     name = "spar-flugblatt"
     chain = "spar"
     endpoint = "api-scp.spar-ics.com …/public/catalog"
     description = "Current and upcoming SPAR, EUROSPAR and INTERSPAR leaflets for your province."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
+        """Yields the leaflets that are not over yet, with their page pictures."""
         data = await ctx.http.get_json(f"{APP}/catalog", headers=APP_HEADERS)
         today = date.today()
         for leaflet in parse_catalog(data, province_name(ctx.plz)):

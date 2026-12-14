@@ -1,0 +1,133 @@
+/* Design tokens, taken over from the LanCraft website ("Frozen Zone"): ice blue on navy, gold for
+   what counts. Use the variables, never a colour or font name. */
+
+/* Arial at the width of the real fonts: hardly anything moves when they arrive. */
+@font-face {
+  font-family: "Chakra Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 99%;
+  ascent-override: 100%;
+  descent-override: 31%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 107%;
+  ascent-override: 90%;
+  descent-override: 22.5%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --font-display: "Chakra Petch", "Chakra Fallback", system-ui, sans-serif;
+  --font-body: "Inter", "Inter Fallback", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, menlo, monospace;
+
+  --fs-xs: clamp(0.75rem, 0.72rem + 0.15vw, 0.8125rem);
+  --fs-sm: clamp(0.85rem, 0.81rem + 0.2vw, 0.9375rem);
+  --fs-lg: clamp(1.1rem, 1.04rem + 0.3vw, 1.25rem);
+  --fs-xl: clamp(1.35rem, 1.2rem + 0.7vw, 1.75rem);
+  --fs-2xl: clamp(1.8rem, 1.45rem + 1.6vw, 2.6rem);
+  --fs-hero: clamp(2.5rem, 1.7rem + 3.6vw, 4.6rem);
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-full: 999px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --container: 1280px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --nav-h: 64px;
+  --nav-gap: 12px;
+  --tabbar-h: 64px;
+
+  --bg: #f3f7fc;
+  --bg-alt: #e9f0f8;
+  --surface: #fff;
+  --surface-2: #f1f6fc;
+  --surface-3: #e5edf7;
+  --border: rgb(16 42 84 / 0.1);
+  --border-strong: rgb(16 42 84 / 0.2);
+  --control: #7d8da6;
+  --text: #0a1528;
+  --text-dim: #43587a;
+  --text-faint: #5b6d89;
+  --accent: #0571ac;
+  --accent-ii: #0ba2d8;
+  --accent-soft: rgb(5 119 181 / 0.09);
+  --gold: #9a5a00;
+  --gold-soft: rgb(178 106 0 / 0.1);
+  --aurora: #0c9f78;
+  --violet: #5b4bd6;
+  --good: #08755a;
+  --bad: #bf2636;
+  --on-accent: #fff;
+  --frost: rgb(255 255 255 / 0.9);
+  --shadow-sm: 0 1px 2px rgb(15 35 70 / 0.06);
+  --shadow-md: 0 14px 34px -18px rgb(15 35 70 / 0.25);
+  --shadow-lg: 0 28px 64px -28px rgb(15 35 70 / 0.32);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #060a13;
+    --bg-alt: #091020;
+    --surface: #0d1526;
+    --surface-2: #121c31;
+    --surface-3: #18243d;
+    --border: rgb(140 180 255 / 0.1);
+    --border-strong: rgb(140 180 255 / 0.2);
+    --control: #5d7093;
+    --text: #eaf3ff;
+    --text-dim: #9fb2cd;
+    --text-faint: #8496b6;
+    --accent: #56d6ff;
+    --accent-ii: #a5f0ff;
+    --accent-soft: rgb(86 214 255 / 0.12);
+    --gold: #ffc247;
+    --gold-soft: rgb(255 194 71 / 0.13);
+    --aurora: #5df2c0;
+    --violet: #8c7dff;
+    --good: #5df2c0;
+    --bad: #ff8b94;
+    --on-accent: #03121d;
+    --frost: rgb(255 255 255 / 0.06);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
+    --shadow-md: 0 16px 40px -18px rgb(0 0 0 / 0.7);
+    --shadow-lg: 0 40px 90px -30px rgb(0 0 0 / 0.8);
+    color-scheme: dark;
+  }
+}
+
+/* the same values again, for a theme chosen by hand */
+:root[data-theme="dark"] {
+  --bg: #060a13;
+  --bg-alt: #091020;
+  --surface: #0d1526;
+  --surface-2: #121c31;
+  --surface-3: #18243d;
+  --border: rgb(140 180 255 / 0.1);
+  --border-strong: rgb(140 180 255 / 0.2);
+  --control: #5d7093;
+  --text: #eaf3ff;
+  --text-dim: #9fb2cd;
+  --text-faint: #8496b6;
+  --accent: #56d6ff;
+  --accent-ii: #a5f0ff;
+  --accent-soft: rgb(86 214 255 / 0.12);
+  --gold: #ffc247;
+  --gold-soft: rgb(255 194 71 / 0.13);
+  --aurora: #5df2c0;
+  --violet: #8c7dff;
+  --good: #5df2c0;
+  --bad: #ff8b94;
+  --on-accent: #03121d;
+  --frost: rgb(255 255 255 / 0.06);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.45);
+  --shadow-md: 0 16px 40px -18px rgb(0 0 0 / 0.7);
+  --shadow-lg: 0 40px 90px -30px rgb(0 0 0 / 0.8);
+  color-scheme: dark;
+}

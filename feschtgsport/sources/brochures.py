@@ -25,6 +25,7 @@ REGIONS = {"tirol", "osttirol", "kaernten", "salzburg", "steiermark"}
 
 
 def brochure_region(plz: str) -> str:
+    """The region name the brochure server uses for a postcode; Tyrol when it has none of its own."""
     plz = (plz or "6020").strip()
     if plz.startswith("99"):
         return "osttirol"
@@ -32,25 +33,30 @@ def brochure_region(plz: str) -> str:
 
 
 def weeks_from_file(name: str) -> Optional[tuple[int, int]]:
-    """"T-G_KW49_50_2026_K-rnten_HR.pdf_1.jpg" -> (49, 50)."""
-    m = re.search(r"KW(\d{1,2})(?:[_-](\d{1,2}))?", name, re.I)
+    """The first and last week in a file name: "T-G_KW49_50_2026_K-rnten_HR.pdf_1.jpg" -> (49, 50),
+    "FB_KW50_2026_Tirol.pdf_1.jpg" -> (50, 50); the year after the week is not a second week."""
+    m = re.search(r"KW(\d{1,2})(?!\d)(?:[_-](\d{1,2})(?!\d))?", name, re.I)
     if not m:
         return None
     return int(m[1]), int(m[2] or m[1])
 
 
 def validity(year: int, first: int, last: int) -> tuple[date, date]:
+    """First and last day of a leaflet for calendar weeks ``first`` to ``last``: Thursday to Wednesday."""
     starts = date.fromisocalendar(year, first, 4)  # Thursday
     end_year = year + 1 if last < first else year
     return starts, date.fromisocalendar(end_year, last, 4) + timedelta(days=6)
 
 
 class _Brochures(LeafletSource):
+    """What the leaflets of the MPREIS group have in common; they differ in the brand's path."""
+
     brand: str
     label: str
     weeks_back = 3
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
+        """Tries the addresses of the last weeks up to next week and yields the leaflets that exist."""
         region = brochure_region(ctx.plz)
         today = date.today()
         seen: set[str] = set()
@@ -69,14 +75,26 @@ class _Brochures(LeafletSource):
             seen.add(url)
             images = await pages.numbered_images(ctx, first) if first else []
             pdf = re.sub(r"_1\.(jpg|png|webp)$", "", first) if first and ".pdf_1." in first else None
-            yield Leaflet(source=self.name, chain=self.chain, id=f"{self.brand}-{region}-{year}-kw{week}",
-                          title=f"{self.label} Flugblatt KW {weeks[0]}–{weeks[1]}" if weeks[0] != weeks[1]
-                          else f"{self.label} Flugblatt KW {weeks[0]}",
-                          valid_from=starts, valid_to=ends, url=url, pdf_url=pdf, pages=len(images) or None,
-                          region=region, page_images=images or None)
+            yield Leaflet(
+                source=self.name,
+                chain=self.chain,
+                id=f"{self.brand}-{region}-{year}-kw{week}",
+                title=f"{self.label} Flugblatt KW {weeks[0]}–{weeks[1]}"
+                if weeks[0] != weeks[1]
+                else f"{self.label} Flugblatt KW {weeks[0]}",
+                valid_from=starts,
+                valid_to=ends,
+                url=url,
+                pdf_url=pdf,
+                pages=len(images) or None,
+                region=region,
+                page_images=images or None,
+            )
 
 
 class TundgLeaflets(_Brochures):
+    """Leaflets of T&G."""
+
     name = "tundg-flugblatt"
     chain = "tundg"
     brand, label = "tundg", "T&G"
@@ -85,9 +103,10 @@ class TundgLeaflets(_Brochures):
 
 
 class MpreisLeaflets(_Brochures):
+    """Leaflets of MPREIS."""
+
     name = "mpreis-flugblatt"
     chain = "mpreis"
     brand, label = "mpreis", "MPREIS"
-    status = "experimental"  # same server as T&G; the MPREIS path is inferred
     endpoint = "brochures.mpreis.at/flugblatt/mpreis"
     description = "MPREIS leaflets for your region, with page images."

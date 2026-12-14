@@ -1,265 +1,169 @@
-"""The web view: current leaflets to flip through, and current offers.
+"""The web server: the API below /api and the React page for everything else.
 
-  GET /                                   the page (static/index.html)
-  GET /api/leaflets                       current and upcoming leaflets with their page images
-  GET /api/leaflets/{source}/{id}/offers  the products printed in one leaflet
-  GET /api/offers?q=&chain=               current offers
-  GET /api/pdf/{source}/{id}              a leaflet's PDF, fetched by the server (PDF hosts send no CORS headers)
-  GET /api/page/{source}/{id}/{n}         one page image through the server, for hosts that refuse hotlinking
-  GET /api/cover/{source}/{id}            the first page of a PDF-only leaflet as a JPEG, rendered once and kept
-
-Only URLs stored by the collector are ever fetched, so this is no open proxy.
+/api/leaflets, /api/offers, /api/products ...   open (public.py)
+/api/admin/...                                  behind the admin password (admin.py)
+/api/docs                                       the API to read and try out
+everything else                                 the built client (client/, `npm run build`)
 """
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
-import json
-import re
-import tempfile
+import os
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query
-from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from feschtgsport.http import BROWSER_HEADERS
-from feschtgsport.regions import PROVINCES
+from feschtgsport import __version__
+from feschtgsport.http import Http
+from feschtgsport.runner import Runner
 from feschtgsport.storage import Store, default_path
+from feschtgsport.web import admin, public
+from feschtgsport.web.auth import Auth
+from feschtgsport.web.media import Media
 
-STATIC = Path(__file__).parent / "static"
+DIST = Path(__file__).parent / "dist"
 
-CHAIN_NAMES = {
-    "billa": "BILLA",
-    "billa-plus": "BILLA PLUS",
-    "spar": "SPAR",
-    "hofer": "HOFER",
-    "lidl": "LIDL",
-    "penny": "PENNY",
-    "mpreis": "MPREIS",
-    "tundg": "T&G",
-    "mueller": "Müller",
-    "bipa": "BIPA",
-    "dm": "dm",
-    "gurkerl": "Gurkerl",
-    "adeg": "ADEG",
-    "nahundfrisch": "Nah&Frisch",
-    "unimarkt": "Unimarkt",
-    "metro": "METRO",
-    "norma": "NORMA",
-    "sutterluety": "Sutterlüty",
-    "kastner": "Kastner",
-    "transgourmet": "Transgourmet",
-    "etsan": "ETSAN",
-    "denns": "denn's",
-}
-
-
-REGION_NAMES = {**PROVINCES, "osttirol": "Osttirol"}
-MAX_PDF = 250 * 1024 * 1024
-FAVICON = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M4 9l9-6h15v26H13l-9-6z" '
-    'fill="#FFD23F"/><circle cx="10" cy="16" r="2.5" fill="#1F2A2E"/></svg>'
+# Leaflet pages and article pictures come straight from the chains, so pictures
+# may load from any https address; everything that runs comes from here.
+CONTENT_SECURITY_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "img-src 'self' https: data: blob:",
+        "script-src 'self' 'wasm-unsafe-eval'",
+        "style-src 'self' 'unsafe-inline'",
+        "worker-src 'self' blob:",
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
 )
+SECURITY_HEADERS = {
+    "content-security-policy": CONTENT_SECURITY_POLICY,
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+}
+BINARY_PATHS = ("/api/cover/", "/api/page/", "/api/pdf/")
+
+DOCS_PAGE = """<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Feschtgsport API</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/swagger/swagger-ui.css"></head>
+<body><div id="swagger-ui"></div>
+<script src="/swagger/swagger-ui-bundle.js"></script><script src="/swagger/start.js"></script></body></html>
+"""
 
 
-def chain_name(slug: str) -> str:
-    return CHAIN_NAMES.get(slug, slug.replace("-", " ").title())
+class _Compress(GZipMiddleware):
+    """Compresses answers, except pictures and PDFs, which are compressed already."""
+
+    async def __call__(self, scope, receive, send) -> None:
+        """Passes pictures and PDFs straight to the app."""
+        if scope["type"] == "http" and scope["path"].startswith(BINARY_PATHS):
+            await self.app(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
 
 
-def display_title(title: str, chain: str) -> str:
-    """ "BILLA PLUS Flugblatt KW 51" under a BILLA PLUS heading reads "Flugblatt KW 51"."""
-    name = chain_name(chain)
-    for prefix in (name, name.replace("&", " & "), chain):
-        if title.lower().startswith(prefix.lower()):
-            rest = re.sub(r"^[\s:–-]+", "", title[len(prefix) :])
-            if rest:
-                return rest[0].upper() + rest[1:]
-    return title
-
-
-def render_cover(pdf_path: str, target: Path) -> None:
-    import pypdfium2
-
-    pdf = pypdfium2.PdfDocument(pdf_path)
-    try:
-        page = pdf[0]
-        image = page.render(scale=640 / page.get_width()).to_pil()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        image.convert("RGB").save(target, "JPEG", quality=80)
-    finally:
-        pdf.close()
-
-
-def create_app(db_path: Optional[str] = None) -> FastAPI:
+def create_app(
+    db_path: Optional[str] = None,
+    *,
+    collect_daily: bool = False,
+    admin_password: Optional[str] = None,
+    http_factory: Callable[[], Http] = Http,
+    media_transport: Optional[httpx.AsyncBaseTransport] = None,
+    dist: Path = DIST,
+) -> FastAPI:
+    """Builds the app. The password comes from FESCHTGSPORT_ADMIN_PASSWORD unless
+    one is given; the factories let tests answer instead of the chains."""
     path = db_path or default_path()
-    covers = Path(path).resolve().parent / "covers"
-    cover_locks: dict[str, asyncio.Lock] = {}
-    http: dict[str, httpx.AsyncClient] = {}
+    folder = Path(path).resolve().parent
+    password = admin_password if admin_password is not None else os.environ.get("FESCHTGSPORT_ADMIN_PASSWORD")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        http["client"] = httpx.AsyncClient(follow_redirects=True, timeout=60, headers=BROWSER_HEADERS)
-        Store(path).close()  # create or migrate the database once
+        """Creates or upgrades the database once, then runs the schedule while the app is up."""
+        Store(path).close()
+        app.state.media.delete_old_covers()
+        if collect_daily:
+            await app.state.runner.start_schedule()
         yield
-        await http["client"].aclose()
+        await app.state.runner.shutdown()
+        await app.state.media.close()
 
-    app = FastAPI(title="Feschtgsport", lifespan=lifespan, docs_url=None, redoc_url=None)
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app = FastAPI(
+        title="Feschtgsport",
+        version=__version__,
+        description="Austrian supermarket prices, offers and leaflets. Endpoints below /api/admin need the admin login.",
+        lifespan=lifespan,
+        openapi_url="/api/openapi.json",
+        docs_url=None,
+        redoc_url=None,
+    )
+    app.state.db_path = path
+    app.state.http_factory = http_factory
+    app.state.auth = Auth(password, folder)
+    app.state.media = Media(folder, media_transport)
+    app.state.runner = Runner(path, http_factory)
+    app.add_middleware(_Compress, minimum_size=1000)
 
-    def store() -> Store:
-        return Store(path)
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next) -> Response:
+        """Adds the headers that limit what a page may load and who may embed it."""
+        response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
 
-    def store_session():
-        """Provide a request-scoped SQLite store and always close it afterward."""
-        session = store()
-        try:
-            yield session
-        finally:
-            session.close()
+    app.include_router(public.router)
+    app.include_router(admin.session_router)
+    app.include_router(admin.router)
 
-    @app.get("/", include_in_schema=False)
-    def index():
-        return FileResponse(STATIC / "index.html", headers={"cache-control": "no-cache"})
+    @app.get("/api/docs", include_in_schema=False)
+    def docs() -> HTMLResponse:
+        """The API with a form for every endpoint; its files are part of the client, nothing comes from a CDN."""
+        return HTMLResponse(DOCS_PAGE)
 
-    @app.get("/api/leaflets")
-    def leaflets(chain: Optional[str] = None, s: Store = Depends(store_session)):
-        today = date.today()
-        rows = s.current_leaflets(chain, today)
-        counts = {
-            (r["source"], r["leaflet_id"]): r["n"]
-            for r in s.db.execute(
-                "SELECT source, leaflet_id, COUNT(*) n FROM offers WHERE leaflet_id IS NOT NULL GROUP BY 1, 2"
-            )
-        }
-        out = []
-        for r in rows:
-            images = json.loads(r["page_images"]) if r["page_images"] else []
-            starts = date.fromisoformat(r["valid_from"]) if r["valid_from"] else None
-            cover = r["cover"]
-            if not cover and r["pdf_url"]:
-                cover = f"/api/cover/{r['source']}/{r['id']}"
-            out.append(
-                {
-                    "source": r["source"],
-                    "id": r["id"],
-                    "chain": r["chain"],
-                    "chainName": chain_name(r["chain"]),
-                    "title": display_title(r["title"], r["chain"]),
-                    "fullTitle": r["title"],
-                    "validFrom": r["valid_from"],
-                    "validTo": r["valid_to"],
-                    "upcoming": bool(starts and starts > today),
-                    "url": r["url"],
-                    "pdf": bool(r["pdf_url"]),
-                    "pages": r["pages"] or (len(images) or None),
-                    "cover": cover,
-                    "pageImages": images,
-                    "region": REGION_NAMES.get(r["region"] or "", r["region"]),
-                    "offers": counts.get((r["source"], r["id"]), 0),
-                    "isNew": r["first_seen"] >= (today - timedelta(days=1)).isoformat(),
-                }
-            )
-        out.sort(
-            key=lambda leaflet: (
-                leaflet["upcoming"],
-                leaflet["chainName"].lower(),
-                leaflet["validFrom"] or "",
-            )
-        )
-        return {"today": today.isoformat(), "leaflets": out}
+    @app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False)
+    def unknown_endpoint(path: str) -> None:
+        """Keeps a mistyped API address from answering with the page."""
+        raise HTTPException(404, "not_found")
 
-    @app.get("/api/leaflets/{source}/{lid}/offers")
-    def leaflet_offers(source: str, lid: str, s: Store = Depends(store_session)):
-        rows = [dict(r) for r in s.leaflet_offers(source, lid)]
-        return {"offers": rows}
-
-    @app.get("/api/offers")
-    def offers(
-        q: Optional[str] = None,
-        chain: Optional[str] = None,
-        limit: int = Query(200, le=1000),
-        s: Store = Depends(store_session),
-    ):
-        rows = [{**dict(r), "chainName": chain_name(r["chain"])} for r in s.current_offers(q, chain, limit=limit)]
-        return {"offers": rows}
-
-    @app.get("/api/chains")
-    def chains(s: Store = Depends(store_session)):
-        out = [{"slug": c, "name": chain_name(c)} for c in s.chains()]
-        return {"chains": out}
-
-    async def relay(url: str, media_type: str, max_age: int) -> StreamingResponse:
-        client = http["client"]
-        request = client.build_request("GET", url)
-        upstream = await client.send(request, stream=True)
-        if upstream.status_code >= 400:
-            await upstream.aclose()
-            raise HTTPException(502, f"the leaflet host answered HTTP {upstream.status_code}")
-
-        async def body():
-            try:
-                async for chunk in upstream.aiter_bytes(1 << 16):
-                    yield chunk
-            finally:
-                await upstream.aclose()
-
-        headers = {"cache-control": f"public, max-age={max_age}"}
-        if upstream.headers.get("content-length"):
-            headers["content-length"] = upstream.headers["content-length"]
-        return StreamingResponse(body(), media_type=upstream.headers.get("content-type", media_type), headers=headers)
-
-    @app.get("/api/pdf/{source}/{lid}")
-    async def pdf(source: str, lid: str, s: Store = Depends(store_session)):
-        row = s.leaflet(source, lid)
-        if not row or not row["pdf_url"]:
-            raise HTTPException(404, "this leaflet has no PDF")
-        return await relay(row["pdf_url"], "application/pdf", 86400)
-
-    @app.get("/api/page/{source}/{lid}/{n}")
-    async def page(source: str, lid: str, n: int, s: Store = Depends(store_session)):
-        row = s.leaflet(source, lid)
-        images = json.loads(row["page_images"]) if row and row["page_images"] else []
-        if not 0 <= n < len(images):
-            raise HTTPException(404, "no such page")
-        return await relay(images[n], "image/jpeg", 7 * 86400)
-
-    @app.get("/api/cover/{source}/{lid}")
-    async def cover(source: str, lid: str, s: Store = Depends(store_session)):
-        row = s.leaflet(source, lid)
-        if not row or not row["pdf_url"]:
-            raise HTTPException(404, "this leaflet has no PDF")
-        key = hashlib.sha1(row["pdf_url"].encode()).hexdigest()
-        target = covers / f"{key}.jpg"
-        async with cover_locks.setdefault(key, asyncio.Lock()):
-            if not target.exists():
-                with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp:
-                    size = 0
-                    async with http["client"].stream("GET", row["pdf_url"]) as upstream:
-                        if upstream.status_code >= 400:
-                            raise HTTPException(502, f"the leaflet host answered HTTP {upstream.status_code}")
-                        async for chunk in upstream.aiter_bytes(1 << 20):
-                            size += len(chunk)
-                            if size > MAX_PDF:
-                                raise HTTPException(413, "the PDF is too large for a cover")
-                            tmp.write(chunk)
-                    tmp.flush()
-                    await run_in_threadpool(render_cover, tmp.name, target)
-        return FileResponse(target, media_type="image/jpeg", headers={"cache-control": "public, max-age=604800"})
-
-    @app.get("/favicon.svg", include_in_schema=False)
-    @app.get("/favicon.ico", include_in_schema=False)
-    def favicon():
-        return Response(FAVICON, media_type="image/svg+xml", headers={"cache-control": "public, max-age=604800"})
-
-    @app.get("/healthz", include_in_schema=False)
-    def health():
-        return Response("ok", media_type="text/plain")
-
+    _serve_client(app, dist)
     return app
+
+
+def _serve_client(app: FastAPI, dist: Path) -> None:
+    """Serves the built client. Addresses like /preise belong to the client's own
+    router, so every path without a file gets index.html."""
+    root = dist.resolve()
+    if (root / "assets").is_dir():
+        app.mount("/assets", _Immutable(directory=root / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def client(path: str) -> Response:
+        """A file of the client, or its start page."""
+        file = (root / path).resolve()
+        if path and file.is_relative_to(root) and file.is_file():
+            return FileResponse(file, headers={"cache-control": "public, max-age=86400"})
+        if not (root / "index.html").is_file():
+            return Response("The web client is not built yet: run `npm install && npm run build`.", 503)
+        if "." in path.rpartition("/")[2] and path.startswith(("swagger/", "pdfjs/")):
+            raise HTTPException(404, "not_found")
+        return FileResponse(root / "index.html", headers={"cache-control": "no-cache"})
+
+
+class _Immutable(StaticFiles):
+    """Files with a hash in their name never change, so browsers may keep them for good."""
+
+    def file_response(self, *args, **kwargs) -> Response:
+        """The file with a cache time of one year."""
+        response = super().file_response(*args, **kwargs)
+        response.headers["cache-control"] = "public, max-age=31536000, immutable"
+        return response

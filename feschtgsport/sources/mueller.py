@@ -39,10 +39,12 @@ MAX_PAGES = 80
 # Leaflets
 # ----------------------------------------------------------------------
 def _text(html: str) -> str:
+    """The text of a piece of HTML, on one line."""
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).replace("&nbsp;", " ")
 
 
 def _title_from_pdf(url: str) -> str:
+    """A readable title made from the PDF's file name."""
     name = url.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     name = re.sub(r"^[0-9a-f]{32}-", "", name)
     name = re.sub(r"(_at|_at_k|_at-label|_webl|_ansicht)$", "", name)
@@ -58,7 +60,7 @@ def parse_prospekte(html: str) -> list[Leaflet]:
         if url in seen:
             continue
         seen.add(url)
-        window = _text(html[max(0, m.start() - 1500):m.start()])
+        window = _text(html[max(0, m.start() - 1500) : m.start()])
         found = list(DATES.finditer(window))
         starts = ends = None
         if found:
@@ -66,13 +68,24 @@ def parse_prospekte(html: str) -> list[Leaflet]:
             year_to = int(d[6])
             starts = date(int(d[3] or year_to - (1 if int(d[2]) > int(d[5]) else 0)), int(d[2]), int(d[1]))
             ends = date(year_to, int(d[5]), int(d[4]))
-        out.append(Leaflet(source="mueller-flugblatt", chain="mueller",
-                           id=url.rsplit("/", 1)[-1][:120], title=_title_from_pdf(url),
-                           valid_from=starts, valid_to=ends, url=url, pdf_url=url))
+        out.append(
+            Leaflet(
+                source="mueller-flugblatt",
+                chain="mueller",
+                id=url.rsplit("/", 1)[-1][:120],
+                title=_title_from_pdf(url),
+                valid_from=starts,
+                valid_to=ends,
+                url=url,
+                pdf_url=url,
+            )
+        )
     return out
 
 
 class MuellerLeaflets(LeafletSource):
+    """Leaflets and catalogues of Müller, as PDF."""
+
     name = "mueller-flugblatt"
     chain = "mueller"
     status = "experimental"
@@ -80,6 +93,7 @@ class MuellerLeaflets(LeafletSource):
     description = "Müller leaflets and catalogues (PDF; the view renders them page by page)."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
+        """Yields the leaflets on the overview page that are not over yet."""
         html = await ctx.http.get_text(f"{ORIGIN}/prospekte/", headers=HTML, impersonate=True)
         today = date.today()
         for leaflet in parse_prospekte(html or ""):
@@ -115,7 +129,7 @@ def _json_blobs(html: str) -> Iterator[Any]:
     decoder = json.JSONDecoder()
     opener = re.compile(r'[\[{]"')
     pos = 0
-    while (m := opener.search(flight, pos)):
+    while m := opener.search(flight, pos):
         try:
             obj, end = decoder.raw_decode(flight, m.start())
         except ValueError:
@@ -127,6 +141,7 @@ def _json_blobs(html: str) -> Iterator[Any]:
 
 
 def _walk(obj: Any) -> Iterator[dict]:
+    """Yields every dict inside nested JSON, the outermost first."""
     if isinstance(obj, dict):
         yield obj
         for v in obj.values():
@@ -137,6 +152,7 @@ def _walk(obj: Any) -> Iterator[dict]:
 
 
 def _price(value: Any) -> Optional[float]:
+    """A price as a number, looked up in the usual fields when it comes as a dict."""
     if isinstance(value, dict):
         for key in ("value", "amount", "current", "price", "formattedValue"):
             if key in value:
@@ -156,9 +172,17 @@ def product_from(d: dict) -> Optional[Product]:
         brand = brand.get("name") if isinstance(brand, dict) else brand
         if not pid or price is None or not d.get("name"):
             return None
-        return Product(chain="mueller", id=str(pid), name=d["name"], brand=brand, price=price,
-                       gtin=d.get("gtin13") or d.get("gtin"), url=d.get("url"),
-                       image=d["image"][0] if isinstance(d.get("image"), list) else d.get("image"), raw=d)
+        return Product(
+            chain="mueller",
+            id=str(pid),
+            name=d["name"],
+            brand=brand,
+            price=price,
+            gtin=d.get("gtin13") or d.get("gtin"),
+            url=d.get("url"),
+            image=d["image"][0] if isinstance(d.get("image"), list) else d.get("image"),
+            raw=d,
+        )
     pid = d.get("productId") or d.get("articleNumber") or d.get("sku") or d.get("code")
     name = d.get("name") or d.get("productName") or d.get("title")
     price = _price(d.get("price") or d.get("currentPrice") or d.get("salesPrice"))
@@ -166,8 +190,9 @@ def product_from(d: dict) -> Optional[Product]:
         return None
     old = _price(d.get("oldPrice") or d.get("strikePrice") or d.get("originalPrice") or d.get("previousPrice"))
     size_text = d.get("quantityOfContent") or d.get("contentText") or d.get("basePriceText")
-    unit_price, unit = units.parse_unit_price(d.get("basePrice") if isinstance(d.get("basePrice"), str)
-                                              else d.get("basePriceText"))
+    unit_price, unit = units.parse_unit_price(
+        d.get("basePrice") if isinstance(d.get("basePrice"), str) else d.get("basePriceText")
+    )
     brand = d.get("brand")
     brand = brand.get("name") if isinstance(brand, dict) else brand
     url = d.get("productUrl") or d.get("url")
@@ -175,16 +200,26 @@ def product_from(d: dict) -> Optional[Product]:
         url = ORIGIN + url
     image = d.get("imageUrl") or d.get("image")
     return Product(
-        chain="mueller", id=str(pid), name=name.strip(), brand=brand if isinstance(brand, str) else None,
-        price=price, regular_price=old if old and old > price else None,
-        unit_price=unit_price, unit=unit, size_text=size_text if isinstance(size_text, str) else None,
+        chain="mueller",
+        id=str(pid),
+        name=name.strip(),
+        brand=brand if isinstance(brand, str) else None,
+        price=price,
+        regular_price=old if old and old > price else None,
+        unit_price=unit_price,
+        unit=unit,
+        size_text=size_text if isinstance(size_text, str) else None,
         quantity=units.parse_size(size_text)[0] if isinstance(size_text, str) else None,
-        on_promotion=bool(old and old > price), gtin=d.get("ean") or d.get("gtin"),
-        url=url if isinstance(url, str) else None, image=image if isinstance(image, str) else None, raw=d,
+        on_promotion=bool(old and old > price),
+        gtin=d.get("ean") or d.get("gtin"),
+        url=url if isinstance(url, str) else None,
+        image=image if isinstance(image, str) else None,
+        raw=d,
     )
 
 
 def products_in(html: str) -> list[Product]:
+    """All products in the JSON embedded in a page, each once."""
     found: dict[str, Product] = {}
     for blob in _json_blobs(html or ""):
         for d in _walk(blob):
@@ -195,6 +230,8 @@ def products_in(html: str) -> list[Product]:
 
 
 class MuellerCatalog(CatalogSource):
+    """Articles of mueller.at; those on promotion come out as offers as well."""
+
     name = "mueller"
     chain = "mueller"
     status = "experimental"
@@ -202,12 +239,14 @@ class MuellerCatalog(CatalogSource):
     description = "Müller drugstore, perfumery, pet and household assortment; promotions come out as offers too."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product | Offer]:
+        """Walks the categories page by page; a 403 ends the run, since the shop refuses us then."""
         n, seen = 0, set()
         for category in CATEGORIES:
             for page in range(1, MAX_PAGES + 1):
                 try:
-                    html = await ctx.http.get_text(f"{ORIGIN}/c/{category}/", params={"page": page},
-                                                   headers=HTML, ok=(404,), impersonate=True)
+                    html = await ctx.http.get_text(
+                        f"{ORIGIN}/c/{category}/", params={"page": page}, headers=HTML, ok=(404,), impersonate=True
+                    )
                 except SourceError as exc:
                     if exc.status == 403:
                         raise SourceError("mueller.at refuses this client (403 challenge)", 403) from exc
@@ -219,14 +258,12 @@ class MuellerCatalog(CatalogSource):
                     seen.add(prod.id)
                     yield prod
                     if prod.on_promotion:
-                        yield Offer(source=self.name, chain="mueller", id=prod.id, title=prod.name,
-                                    brand=prod.brand, price=prod.price, regular_price=prod.regular_price,
-                                    unit_price=prod.unit_price, unit=prod.unit, size_text=prod.size_text,
-                                    product_id=prod.id, url=prod.url, image=prod.image)
+                        yield Offer.from_product(prod, self.name)
                     n += 1
                     if ctx.limit and n >= ctx.limit:
                         return
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches the shop for a text."""
         html = await ctx.http.get_text(f"{ORIGIN}/search/", params={"q": query}, headers=HTML, impersonate=True)
         return products_in(html or "")[:limit]

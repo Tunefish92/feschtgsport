@@ -1,0 +1,47 @@
+Feschtgsport on Unraid (private install, no registry)
+=====================================================
+
+Contents
+  feschtgsport-image.tar.gz  the Docker image, version VERSION, built from commit COMMIT
+  install.sh                 installs, updates, rolls back, backs up and restores
+
+Install or update (over SSH or in the Unraid terminal: the >_ icon top right in the web UI)
+  bash /mnt/user/filesharing/unraid-share/feschtgsport/install.sh
+
+  The script notices by itself whether it's the first install or an update. The first install
+  asks for the password of the admin area (at least 12 characters, typed twice, not shown).
+
+  - Page on port 8097. Another port (remembered for later updates):
+      PORT=8098 bash /mnt/user/filesharing/unraid-share/feschtgsport/install.sh
+  - Data: /mnt/user/appdata/feschtgsport (database and leaflet covers)
+  - Password: /mnt/user/appdata/feschtgsport-secrets/admin.env, readable by root only
+  - One container, "feschtgsport", shows up in the Docker tab with icon and a WebUI entry. It
+    starts again after a reboot. Its files belong to nobody:users (99:100).
+
+First start
+  1. Open http://<unraid-ip>:8097/verwaltung and log in.
+  2. Einstellungen: set the postcode. It is 1010 until you change it.
+  3. The first collection starts by itself right after the install and takes about half an hour.
+     If you changed the postcode, press "Nur Flugblätter" in the overview once it is done.
+  4. Zeitplan: choose when articles, offers and leaflets are updated (06:15 every day at first).
+
+Change the password
+  bash /mnt/user/filesharing/unraid-share/feschtgsport/install.sh password
+  Everybody who was logged in has to log in again.
+
+Go back to the previous version
+  bash /mnt/user/filesharing/unraid-share/feschtgsport/install.sh rollback
+  An update does this by itself when the new version doesn't start or articles are missing. The
+  data is then as it was right before the update.
+
+Backups
+  bash /mnt/user/filesharing/unraid-share/feschtgsport/install.sh backup
+  Saves data and password to /mnt/user/webserverbackup/feschtgsport and keeps the last 14.
+  Every night: plugin "User Scripts" > Add New Script > that line > schedule "Scheduled Daily".
+
+  bash .../install.sh backups                 lists all backups
+  bash .../install.sh restore [FILE]          puts one back (without a name: the newest)
+
+Trouble
+  docker logs feschtgsport                    what the app says
+  Verwaltung > Protokoll                      which source failed, and why

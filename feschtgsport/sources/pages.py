@@ -5,6 +5,8 @@
   {host}/{account}/{publication}/pages/{uuid}-at1600.jpg.
 * Numbered images (MPREIS/T&G brochures): docs/{file}.pdf_{n}.jpg, counted
   by asking for the next one until it is missing.
+* iPaper (SPAR, EUROSPAR, INTERSPAR): the page lists its page numbers and the
+  image address (see ipaper.py).
 * Anything else: the leaflet's web page is read for a PDF link, Publitas
   images or a list of page images.
 """
@@ -17,18 +19,22 @@ from typing import Optional
 from urllib.parse import urljoin
 
 from feschtgsport.http import SourceError
+from feschtgsport.sources import ipaper
 from feschtgsport.sources.base import Context
 
 log = logging.getLogger(__name__)
 
 PUBLITAS_IMAGE = re.compile(r"""(?:https?://[^"'\s<>]+)?/\d+/\d+/pages/[0-9a-f-]{20,}-at(\d+)\.(?:jpg|png|webp)""")
 PDF_LINK = re.compile(r"""https?://[^"'\s<>]+?\.pdf(?:\?[^"'\s<>]*)?""", re.I)
-OG_IMAGE = re.compile(r"""<meta[^>]+(?:property|name)=["'](?:og:image|image_src|twitter:image(?::src)?)["'][^>]*>""", re.I)
+OG_IMAGE = re.compile(
+    r"""<meta[^>]+(?:property|name)=["'](?:og:image|image_src|twitter:image(?::src)?)["'][^>]*>""", re.I
+)
 CONTENT = re.compile(r"""content=["']([^"']+)["']""", re.I)
 MAX_PAGES = 120
 
 
 def _absolute(url: str, base: str) -> str:
+    """The full address of a link found on the page ``base``."""
     return url if url.startswith("http") else urljoin(base, url)
 
 
@@ -43,6 +49,7 @@ def publitas_image(html: str, base: str) -> Optional[str]:
 
 
 async def publitas_pages(ctx: Context, base: str, num_pages: int) -> list[str]:
+    """The picture of every page of a Publitas leaflet; the first missing one ends the list."""
     images: list[str] = []
     for n in range(1, min(num_pages, MAX_PAGES) + 1):
         try:
@@ -62,7 +69,7 @@ async def numbered_images(ctx: Context, first: str, pattern: str = r"_(\d+)(\.(?
     m = re.search(pattern, first)
     if not m:
         return [first]
-    head, tail = first[:m.start(1)], first[m.end(1):]
+    head, tail = first[: m.start(1)], first[m.end(1) :]
     images = [first]
     for n in range(int(m[1]) + 1, MAX_PAGES + 1):
         url = f"{head}{n}{tail}"
@@ -73,6 +80,7 @@ async def numbered_images(ctx: Context, first: str, pattern: str = r"_(\d+)(\.(?
 
 
 def meta_images(html: str, base: str) -> list[str]:
+    """The preview pictures a page names in its ``og:image`` tags, each once."""
     out = []
     for tag in OG_IMAGE.findall(html or ""):
         m = CONTENT.search(tag)
@@ -88,12 +96,17 @@ async def resolve(ctx: Context, url: str) -> tuple[list[str], Optional[str]]:
     except SourceError as exc:
         log.info("leaflet page %s unreadable: %s", url, exc)
         return [], None
+    flipbook = ipaper.parse(html)
+    if flipbook:
+        return flipbook.images()[:MAX_PAGES], None
     pdf = next(iter(PDF_LINK.findall(html)), None)
     if PUBLITAS_IMAGE.search(html):
         base = re.sub(r"/page/\d+/?$", "", url.split("?")[0].rstrip("/"))
         data = await ctx.http.get_json(f"{base}/data.json", ok=(403, 404))
         if data and data.get("numPages"):
-            return await publitas_pages(ctx, base, data["numPages"]), pdf or (data.get("config") or {}).get("downloadPdfUrl")
+            return await publitas_pages(ctx, base, data["numPages"]), pdf or (data.get("config") or {}).get(
+                "downloadPdfUrl"
+            )
     for image in meta_images(html, url):
         if re.search(r"_1\.(?:jpg|png|webp)$", image):
             return await numbered_images(ctx, image), pdf

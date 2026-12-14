@@ -43,7 +43,7 @@ log = logging.getLogger(__name__)
 
 ORIGIN = "https://www.bipa.at"
 PAGE = 200
-OFFSET_CAP = 10_000   # Shopper Search answers at most this deep into one result list
+OFFSET_CAP = 10_000  # Shopper Search answers at most this deep into one result list
 EXPAND = "prices,promotions,images"
 
 
@@ -65,72 +65,112 @@ def find_config(html: str) -> Optional[dict]:
         api = ((config.get("app") or {}).get("commerceAPI")) or {}
         params = api.get("parameters") or {}
         if params.get("clientId") and params.get("organizationId"):
-            return {"clientId": params["clientId"], "organizationId": params["organizationId"],
-                    "shortCode": params.get("shortCode"), "siteId": params.get("siteId"),
-                    "proxyPath": api.get("proxyPath")}
+            return {
+                "clientId": params["clientId"],
+                "organizationId": params["organizationId"],
+                "shortCode": params.get("shortCode"),
+                "siteId": params.get("siteId"),
+                "proxyPath": api.get("proxyPath"),
+            }
     return None
 
 
 def pkce_pair() -> tuple[str, str]:
+    """A random PKCE verifier and its challenge, which the guest login asks for."""
     verifier = secrets.token_urlsafe(64)[:96]
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     return verifier, challenge
 
 
 def _hit_price(hit: dict) -> tuple[Optional[float], Optional[float], Optional[str]]:
-    """(price, regular price, promotion text) of a search hit."""
+    """(price, regular price, promotion text) of a search hit. BIPA's own fields
+    (`c_insteadPrice`) come first, Salesforce's generic promotion fields are the fallback."""
     price = units.money(hit.get("price"))
-    promos = [p for p in hit.get("productPromotions") or [] if isinstance(p, dict)]
-    promo_prices = [units.money(p.get("promotionalPrice")) for p in promos if p.get("promotionalPrice") is not None]
-    promo_text = units.clean_text(next((p.get("calloutMsg") for p in promos if p.get("calloutMsg")), None))
-    lists = [units.money(r.get("maxPrice") or r.get("minPrice")) for r in hit.get("priceRanges") or []
-             if isinstance(r, dict)]
-    regular = max([x for x in lists if x], default=None)
-    if promo_prices and price is not None and min(promo_prices) < price:
-        regular, price = price, min(promo_prices)
-    if regular is not None and price is not None and regular <= price:
-        regular = None
-    return price, regular, promo_text
+    if price is None:
+        return None, None, None
+    promotions = [promotion for promotion in hit.get("productPromotions") or [] if isinstance(promotion, dict)]
+    callouts = [promotion["calloutMsg"] for promotion in promotions if promotion.get("calloutMsg")]
+    badges = [badge for badge in hit.get("c_effectivePriceBadges") or [] if isinstance(badge, str)]
+    promo_text = units.clean_text(", ".join(callouts or badges))
+
+    ranges = [entry for entry in hit.get("priceRanges") or [] if isinstance(entry, dict)]
+    candidates = [units.money(hit.get("c_insteadPrice"))]
+    candidates += [units.money(entry.get("maxPrice") or entry.get("minPrice")) for entry in ranges]
+    regular = max((candidate for candidate in candidates if candidate), default=None)
+    reduced = [units.money(p["promotionalPrice"]) for p in promotions if p.get("promotionalPrice") is not None]
+    lowest = min((value for value in reduced if value is not None), default=None)
+    if lowest is not None and lowest < price:
+        regular, price = price, lowest
+    return price, regular if regular and regular > price else None, promo_text
+
+
+def _base_price(text: Any) -> tuple[Optional[float], Optional[str]]:
+    """BIPA's base price, "100 ml 2,19" -> (21.9, "l")."""
+    match = (
+        re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(\S+)\s+(\d+(?:[.,]\d+)?)", text.strip()) if isinstance(text, str) else None
+    )
+    return units.per_base(units.money(match[3]), match[1], match[2]) if match else (None, None)
 
 
 def _slug(text: str) -> str:
+    """Text as it stands in bipa.at addresses: lower case, umlauts spelled out, hyphens."""
     text = text.lower().replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
     return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
 
 
 def parse_hit(hit: dict) -> Optional[Product]:
+    """One search result as a product, or None when id, name or price is missing."""
     pid = hit.get("productId") or (hit.get("representedProduct") or {}).get("id")
     name = units.clean_text(hit.get("productName"))
     price, regular, promo_text = _hit_price(hit)
     if not pid or not name or price is None:
         return None
     brand = hit.get("brand") or hit.get("c_brand")
-    size_text = hit.get("c_contentSize") or hit.get("c_content") or hit.get("c_packagingSize")
-    quantity, q_unit = units.parse_size(size_text if isinstance(size_text, str) else name)
+    size_text = units.clean_text(hit.get("c_inhalt"))
+    quantity, size_unit = units.parse_size(size_text or name)
+    unit_price, unit = _base_price(hit.get("c_basePrice"))
+    if unit_price is None:
+        unit_price, unit = units.unit_price_of(price, quantity, size_unit), size_unit
+    category = hit.get("c_category")
     image = (hit.get("image") or {}).get("link") or (hit.get("image") or {}).get("disBaseLink")
     return Product(
-        chain="bipa", id=str(pid), name=name, brand=brand if isinstance(brand, str) else None, price=price,
-        regular_price=regular, unit_price=units.unit_price_of(price, quantity, q_unit), unit=q_unit,
-        quantity=quantity, size_text=size_text if isinstance(size_text, str) else None,
-        on_promotion=regular is not None or bool(promo_text), promotion_text=promo_text,
-        gtin=hit.get("c_ean") or hit.get("c_gtin"),
-        url=f"{ORIGIN}/p/{_slug(name)}/{pid}", image=image, raw=hit,
+        chain="bipa",
+        id=str(pid),
+        name=name,
+        brand=brand if isinstance(brand, str) else None,
+        price=price,
+        regular_price=regular,
+        unit_price=unit_price,
+        unit=unit,
+        quantity=quantity if size_unit == unit else None,
+        size_text=size_text,
+        on_promotion=regular is not None or bool(promo_text),
+        promotion_text=promo_text,
+        category=category.replace("-", " / ") if isinstance(category, str) and category else None,
+        url=f"{ORIGIN}/p/{_slug(name)}/{pid}",
+        image=image,
+        raw=hit,
     )
 
 
 class Shop:
+    """A guest session with the bipa.at commerce API."""
+
     def __init__(self) -> None:
+        """Starts without settings and token; ``connect`` gets both."""
         self.config: Optional[dict] = None
         self.token: Optional[str] = None
 
     @property
     def api(self) -> str:
+        """Base address of the API: the shop's own proxy if it names one, else Salesforce directly."""
         c = self.config or {}
         if c.get("proxyPath"):
             return ORIGIN + c["proxyPath"]
         return f"https://{c['shortCode']}.api.commercecloud.salesforce.com"
 
     async def connect(self, ctx: Context) -> None:
+        """Reads the API settings from the start page and logs in as a guest."""
         html = await ctx.http.get_text(ORIGIN + "/", headers={"accept": "text/html"})
         self.config = find_config(html or "")
         if not self.config:
@@ -138,30 +178,63 @@ class Shop:
         await self.login(ctx)
 
     async def login(self, ctx: Context) -> None:
+        """Gets a guest token the way the shop's own page does (OAuth with PKCE, no account)."""
         c = self.config or {}
         org, client = c["organizationId"], c["clientId"]
         verifier, challenge = pkce_pair()
         redirect = f"{ORIGIN}/callback"
         auth = f"{self.api}/shopper/auth/v1/organizations/{org}/oauth2"
-        r = await ctx.http.client.get(f"{auth}/authorize", follow_redirects=False, params={
-            "client_id": client, "redirect_uri": redirect, "response_type": "code", "hint": "guest",
-            "code_challenge": challenge, "code_challenge_method": "S256", "channel_id": c.get("siteId") or ""})
+        r = await ctx.http.client.get(
+            f"{auth}/authorize",
+            follow_redirects=False,
+            params={
+                "client_id": client,
+                "redirect_uri": redirect,
+                "response_type": "code",
+                "hint": "guest",
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "channel_id": c.get("siteId") or "",
+            },
+        )
         query = parse_qs(urlsplit(r.headers.get("location", "")).query)
         if r.status_code not in (302, 303) or "code" not in query:
             raise SourceError(f"bipa.at guest login refused (HTTP {r.status_code})", r.status_code)
-        r = await ctx.http.client.post(f"{auth}/token", data={
-            "grant_type": "authorization_code_pkce", "code": query["code"][0], "usid": query.get("usid", [""])[0],
-            "code_verifier": verifier, "client_id": client, "channel_id": c.get("siteId") or "",
-            "redirect_uri": redirect})
+        r = await ctx.http.client.post(
+            f"{auth}/token",
+            data={
+                "grant_type": "authorization_code_pkce",
+                "code": query["code"][0],
+                "usid": query.get("usid", [""])[0],
+                "code_verifier": verifier,
+                "client_id": client,
+                "channel_id": c.get("siteId") or "",
+                "redirect_uri": redirect,
+            },
+        )
         if r.status_code != 200:
             raise SourceError(f"bipa.at token refused (HTTP {r.status_code})", r.status_code)
         self.token = r.json()["access_token"]
 
-    async def search(self, ctx: Context, *, refine: Optional[str] = None, q: Optional[str] = None,
-                     offset: int = 0, limit: int = PAGE, expand: str = EXPAND) -> dict:
+    async def search(
+        self,
+        ctx: Context,
+        *,
+        refine: Optional[str] = None,
+        q: Optional[str] = None,
+        offset: int = 0,
+        limit: int = PAGE,
+        expand: str = EXPAND,
+    ) -> dict:
+        """Asks for one page of search results, by text (``q``) or category (``refine``)."""
         c = self.config or {}
-        params: dict[str, Any] = {"siteId": c.get("siteId"), "limit": limit, "offset": offset,
-                                  "locale": "de-AT", "currency": "EUR"}
+        params: dict[str, Any] = {
+            "siteId": c.get("siteId"),
+            "limit": limit,
+            "offset": offset,
+            "locale": "de-AT",
+            "currency": "EUR",
+        }
         if refine:
             params["refine"] = refine
         if q:
@@ -171,8 +244,9 @@ class Shop:
         url = f"{self.api}/search/shopper-search/v1/organizations/{c['organizationId']}/product-search"
         for attempt in range(2):
             try:
-                return await ctx.http.get_json(url, params=params,
-                                               headers={"authorization": f"Bearer {self.token}"}) or {}
+                return (
+                    await ctx.http.get_json(url, params=params, headers={"authorization": f"Bearer {self.token}"}) or {}
+                )
             except SourceError as exc:
                 if exc.status == 401 and attempt == 0:  # the guest token lasts 30 minutes
                     await self.login(ctx)
@@ -185,6 +259,7 @@ class Shop:
 
 
 def top_categories(result: dict) -> list[tuple[str, int]]:
+    """The main categories of a search answer with their number of articles."""
     for r in result.get("refinements") or []:
         if r.get("attributeId") == "cgid":
             values = r.get("values") or []
@@ -195,13 +270,15 @@ def top_categories(result: dict) -> list[tuple[str, int]]:
 
 
 class BipaCatalog(CatalogSource):
+    """Articles of bipa.at; those on promotion come out as offers as well."""
+
     name = "bipa"
     chain = "bipa"
-    status = "experimental"
     endpoint = "Salesforce Shopper Search API (bipa.at, guest token)"
     description = "BIPA assortment with today's prices; promotions come out as offers too."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product | Offer]:
+        """Walks the main categories page by page; an article listed in several comes out once."""
         shop = Shop()
         await shop.connect(ctx)
         root = await shop.search(ctx, refine="cgid=root", limit=1)
@@ -219,10 +296,7 @@ class BipaCatalog(CatalogSource):
                     seen.add(prod.id)
                     yield prod
                     if prod.on_promotion:
-                        yield Offer(source=self.name, chain="bipa", id=prod.id, title=prod.name, brand=prod.brand,
-                                    price=prod.price, regular_price=prod.regular_price, unit_price=prod.unit_price,
-                                    unit=prod.unit, size_text=prod.size_text, conditions=prod.promotion_text,
-                                    product_id=prod.id, url=prod.url, image=prod.image)
+                        yield Offer.from_product(prod, self.name)
                     n += 1
                     if ctx.limit and n >= ctx.limit:
                         return
@@ -231,6 +305,7 @@ class BipaCatalog(CatalogSource):
                     break
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches the shop for a text."""
         shop = Shop()
         await shop.connect(ctx)
         data = await shop.search(ctx, q=query, limit=min(limit, PAGE))
