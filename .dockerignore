@@ -9,5 +9,6 @@
 client/node_modules/
 client/public/swagger/
 client/public/pdfjs/
+client/public/licenses.txt
 feschtgsport/web/dist/
 **/__pycache__/

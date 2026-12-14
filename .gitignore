@@ -15,4 +15,5 @@ node_modules/
 feschtgsport/web/dist/
 client/public/swagger/
 client/public/pdfjs/
+client/public/licenses.txt
 *.tsbuildinfo
