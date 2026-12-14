@@ -11,11 +11,13 @@ keeps running.
 
 The page is in German and opens on port 8080:
 
+- **Start**: what is cheap today. The largest discounts of all chains, today's leaflets, what got cheaper within a week,
+  offers that end today or tomorrow, and how much each chain has on offer.
 - **Flugblätter**: every current and upcoming leaflet. A click opens it full screen, where it turns page by page like
   paper: two pages side by side on a wide screen, one on a phone. Swipe or use the arrow keys; a button
   enlarges the page to read the small print.
-- **Aktionen**: all current offers, with search, a filter by chain, and sorting by discount or unit price.
-- **Preise**: search the articles of all chains at once, and see the price history of each one as a chart.
+- **Aktionen**: all current offers as cards with picture, old and new price, with search, a filter by chain, and sorting by discount or unit price.
+- **Preise**: the articles of all chains as cards; search them at once, and see the price history of each one as a chart.
 - **Verwaltung**: the admin area, see below.
 
 Light and dark mode. Fonts and scripts come with the app. Only pictures of leaflet pages and articles are loaded from
@@ -55,7 +57,7 @@ docker compose up -d --build --remove-orphans
 
 `scripts/unraid-bundle.sh` builds the image, tests it and packs it with an installer into `dist/unraid/`. Copy that
 folder to your server and run `install.sh` there; the `README.txt` next to it explains updates, backups and going
-back to the previous version. The page is then on port 8096. The template for the Docker tab is
+back to the previous version. The page is then on port 8097. The template for the Docker tab is
 `unraid/feschtgsport.xml`.
 
 ## Admin area (Verwaltung)
@@ -150,6 +152,7 @@ offers and leaflets needs no login; everything below `/api/admin` does. Changes 
 
 ```bash
 curl "http://your-server:8080/api/products?q=bergk%C3%A4se"
+curl "http://your-server:8080/api/dashboard"
 curl "http://your-server:8080/api/health"
 ```
 
@@ -168,7 +171,7 @@ pytest && ruff check . && ruff format --check .
 scripts/smoke-test.sh IMAGE                 # checks a built Docker image
 ```
 
-For work on the page, run the server with `--port 8096` and `npm run dev` in `client/`.
+For work on the page, run the server with `--port 8097` and `npm run dev` in `client/`.
 
 ```
 feschtgsport/
@@ -212,7 +215,7 @@ Endpoints and response shapes were worked out from these MIT-licensed projects:
 
 The page ships [StPageFlip](https://github.com/Nodlik/StPageFlip) (MIT), [PDF.js](https://github.com/mozilla/pdf.js)
 (Apache 2.0), [React](https://react.dev) (MIT), [Swagger UI](https://github.com/swagger-api/swagger-ui) (Apache 2.0) and
-the fonts Barlow Condensed and Figtree (SIL Open Font License). Their licences are at `/licenses.txt` in the app.
+the fonts Chakra Petch, Inter and JetBrains Mono (SIL Open Font License). Their licences are at `/licenses.txt` in the app.
 
 ## License
 

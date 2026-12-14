@@ -11,11 +11,11 @@ python -m pip install -e ".[dev]"
 pytest && ruff check . && ruff format --check .
 python -m feschtgsport sources
 python -m feschtgsport try lidl-flugblatt --limit 2    # asks the real service
-python -m feschtgsport serve --port 8096 --no-schedule
+python -m feschtgsport serve --port 8097 --no-schedule
 
 cd client
 npm ci
-npm run dev              # :5173, passes /api on to 127.0.0.1:8096 (FESCHTGSPORT_BACKEND)
+npm run dev              # :5173, passes /api on to 127.0.0.1:8097 (FESCHTGSPORT_BACKEND)
 npm test && npm run lint && npm run format:check && npm run build
 
 docker build -t feschtgsport:dev . && scripts/smoke-test.sh feschtgsport:dev
@@ -33,7 +33,7 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
   `dist/` is the built client (not committed).
 - `client/`: React 19, TypeScript, Vite, plain CSS. One folder per page.
 - `tests/`: offline pytest suite. Client tests lie next to the code.
-- `unraid/`: template, icon and installer (port 8096).
+- `unraid/`: template, icon and installer (port 8097).
 
 ## Engineering rules
 
@@ -52,6 +52,12 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
   The admin password is no setting; it stays an environment variable.
 - Endpoints below `/api/admin` go into the router in `web/admin.py`, which
   checks the login. Changes need the `X-Feschtgsport` header.
+- The page's look follows the LanCraft website: colours, fonts and radii come from
+  `client/src/styles/tokens.css`, never a literal in a component. A chain's own
+  colours lie in `client/src/lib/chains.ts` (contrast at least 4.5:1).
+- The start page reads everything but the leaflets and the status from
+  `/api/dashboard`. Old prices of marktguru and clearance items are often wrong,
+  so it leaves them out; keep it that way.
 - The page runs no code or fonts from other sites (the CSP in `web/app.py`
   enforces it). Only pictures may come straight from the chains; covers, PDFs and
   pictures of hosts that refuse other sites go through `web/media.py`.

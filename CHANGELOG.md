@@ -4,6 +4,8 @@
 
 ### New
 
+* **A start page** that shows what is cheap today: the largest discounts, today's leaflets, articles that got cheaper
+  within a week, offers that end today or tomorrow, and how much each chain has on offer.
 * **Preise**: search the articles of all chains in one list and see how the price of each one has changed.
 * **Verwaltung**: an admin area behind a password. Change the postcode and every other setting, switch sources on
   and off, start or stop a collection, read what each source did and why one failed, try a source, search a shop
@@ -16,6 +18,11 @@
 
 ### Changed
 
+* A new look in light and dark, with the navigation at the bottom on phones.
+* Offers and articles are cards with picture, price, old price and discount. The card of an offer leads to the price
+  history of the article where there is one.
+* The leaflets moved from the start page to "Flugblätter". Links to single leaflets still work.
+* Going back from an article shows the list at once, at the place where you left it.
 * One container instead of two: it collects and shows the page. See "Coming from 0.1" in the README.
 * The container runs as the user you choose (`PUID`, `PGID`), no longer as root, and reports whether it is healthy.
 * Collecting no longer depends on a fixed time in `.env`. `FESCHTGSPORT_AT` is only the first value; what you save
