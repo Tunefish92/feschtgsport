@@ -9,7 +9,7 @@
 #   bash install.sh backups       # list the backups
 #   bash install.sh restore [FILE]   # put a backup back (default: the newest full backup)
 #   bash install.sh password      # set a new admin password
-#   PORT=8097 bash install.sh     # another port (remembered for later updates)
+#   PORT=8098 bash install.sh     # another port (remembered for later updates)
 #
 # One container, "feschtgsport": the page, the admin area and the schedules.
 #
@@ -39,10 +39,10 @@ KEEP_BACKUPS=5
 KEEP_NIGHTLY=14
 MIN_PASSWORD=12
 
-# The port: the one given, else the one used last time, else 8096.
+# The port: the one given, else the one used last time, else 8097.
 GIVEN_PORT="${PORT:-}"
 SAVED_PORT="$(cat "$SECRETS/port" 2>/dev/null || true)"
-PORT="${GIVEN_PORT:-${SAVED_PORT:-8096}}"
+PORT="${GIVEN_PORT:-${SAVED_PORT:-8097}}"
 
 # The server's time zone (Unraid keeps it in ident.cfg), so times in the log are local.
 TIME_ZONE="${TZ:-$(tr -d '\r' 2>/dev/null </boot/config/ident.cfg | sed -n 's/^timeZone="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' | head -n 1 || true)}"
@@ -321,7 +321,7 @@ summary() {
 # First installation.
 install() {
   if ss -ltn 2>/dev/null | grep -q ":${PORT} "; then
-    fail "port ${PORT} is already used. Start again with another one, e.g.: PORT=8097 bash $0"
+    fail "port ${PORT} is already used. Start again with another one, e.g.: PORT=8098 bash $0"
   fi
   load_image
   step "Folders and the admin password ..."

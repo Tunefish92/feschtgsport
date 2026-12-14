@@ -11,15 +11,15 @@ Install or update (over SSH or in the Unraid terminal: the >_ icon top right in 
   The script notices by itself whether it's the first install or an update. The first install
   asks for the password of the admin area (at least 12 characters, typed twice, not shown).
 
-  - Page on port 8096. Another port (remembered for later updates):
-      PORT=8097 bash /mnt/user/filesharing/unraid-share/feschtgsport/install.sh
+  - Page on port 8097. Another port (remembered for later updates):
+      PORT=8098 bash /mnt/user/filesharing/unraid-share/feschtgsport/install.sh
   - Data: /mnt/user/appdata/feschtgsport (database and leaflet covers)
   - Password: /mnt/user/appdata/feschtgsport-secrets/admin.env, readable by root only
   - One container, "feschtgsport", shows up in the Docker tab with icon and a WebUI entry. It
     starts again after a reboot. Its files belong to nobody:users (99:100).
 
 First start
-  1. Open http://<unraid-ip>:8096/verwaltung and log in.
+  1. Open http://<unraid-ip>:8097/verwaltung and log in.
   2. Einstellungen: set the postcode. It is 1010 until you change it.
   3. The first collection starts by itself right after the install and takes about half an hour.
      If you changed the postcode, press "Nur Flugblätter" in the overview once it is done.

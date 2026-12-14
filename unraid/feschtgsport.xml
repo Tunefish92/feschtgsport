@@ -21,7 +21,7 @@ Everything is configured in the admin area, which needs the password set below. 
   <License>MIT</License>
   <ExtraSearchTerms>supermarket prices austria flugblatt aktionen billa spar hofer lidl price history</ExtraSearchTerms>
 
-  <Config Name="WebUI Port" Target="8080" Default="8096" Mode="tcp" Description="Port of the web page." Type="Port" Display="always" Required="true" Mask="false">8096</Config>
+  <Config Name="WebUI Port" Target="8080" Default="8097" Mode="tcp" Description="Port of the web page." Type="Port" Display="always" Required="true" Mask="false">8097</Config>
 
   <Config Name="Data Path" Target="/data" Default="/mnt/user/appdata/feschtgsport" Mode="rw" Description="Database with the price history, and small leaflet covers. Allow a few hundred MB." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/feschtgsport</Config>
 
