@@ -35,15 +35,20 @@ _SCRIPT = re.compile(r"""<script[^>]+src=["']([^"']+\.js[^"']*)["']""")
 
 
 async def discover_keys(ctx: Context) -> tuple[str, str, str]:
-    env = (os.environ.get("FESCHTGSPORT_MPREIS_APP"), os.environ.get("FESCHTGSPORT_MPREIS_KEY"),
-           os.environ.get("FESCHTGSPORT_MPREIS_INDEX"))
+    env = (
+        os.environ.get("FESCHTGSPORT_MPREIS_APP"),
+        os.environ.get("FESCHTGSPORT_MPREIS_KEY"),
+        os.environ.get("FESCHTGSPORT_MPREIS_INDEX"),
+    )
     if all(env):
         return env  # type: ignore[return-value]
     try:
         html = await ctx.http.get_text(SHOP, headers={"accept": "text/html"}) or ""
         texts = [html]
         for src in _SCRIPT.findall(html)[:25]:
-            url = src if src.startswith("http") else "https://www.mpreis.at" + ("" if src.startswith("/") else "/") + src
+            url = (
+                src if src.startswith("http") else "https://www.mpreis.at" + ("" if src.startswith("/") else "/") + src
+            )
             try:
                 texts.append(await ctx.http.get_text(url) or "")
             except SourceError:
@@ -70,8 +75,9 @@ def parse_hit(item: dict) -> Optional[Product]:
         price = units.money(first.get("effectiveAmount"))
     if price is None:
         return None
-    regular = units.money(presentation.get("regularAmount") or first.get("regularAmount")
-                          or presentation.get("originalAmount"))
+    regular = units.money(
+        presentation.get("regularAmount") or first.get("regularAmount") or presentation.get("originalAmount")
+    )
     measure = presentation.get("measurementUnit") or {}
     code = str(measure.get("unitCode") or "").lower()
     unit_map = {"grm": "g", "kgm": "kg", "ltr": "l", "mlt": "ml", "h87": "stk", "xro": "stk", "pkg": "stk"}
@@ -83,13 +89,21 @@ def parse_hit(item: dict) -> Optional[Product]:
     props = ((item.get("mixins") or {}).get("mpreisAttributes") or {}).get("properties") or []
     image = (item.get("image") or {}).get("url") if isinstance(item.get("image"), dict) else item.get("image")
     return Product(
-        chain="mpreis", id=str(item["code"]), name=str(name or item["code"]).strip(), price=price,
+        chain="mpreis",
+        id=str(item["code"]),
+        name=str(name or item["code"]).strip(),
+        price=price,
         brand=item.get("brand") if isinstance(item.get("brand"), str) else None,
         regular_price=regular if regular and regular > price else None,
-        unit_price=units.unit_price_of(price, quantity, q_unit), unit=q_unit, quantity=quantity,
-        size_text=attrs.get("packagingUnit"), on_promotion=bool(regular and regular > price),
-        gtin=str(item["ean"]) if item.get("ean") else None, bio="BIO" in props or None,
-        url=f"https://www.mpreis.at/shop/p/{item['code']}", image=image if isinstance(image, str) else None,
+        unit_price=units.unit_price_of(price, quantity, q_unit),
+        unit=q_unit,
+        quantity=quantity,
+        size_text=attrs.get("packagingUnit"),
+        on_promotion=bool(regular and regular > price),
+        gtin=str(item["ean"]) if item.get("ean") else None,
+        bio="BIO" in props or None,
+        url=f"https://www.mpreis.at/shop/p/{item['code']}",
+        image=image if isinstance(image, str) else None,
         raw=item,
     )
 
@@ -122,7 +136,9 @@ class MpreisCatalog(CatalogSource):
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
         app, key, index = await discover_keys(ctx)
-        data = await ctx.http.get_json(f"https://{app.lower()}-dsn.algolia.net/1/indexes/{index}",
-                                       params={"query": query, "hitsPerPage": limit},
-                                       headers={"x-algolia-application-id": app, "x-algolia-api-key": key})
+        data = await ctx.http.get_json(
+            f"https://{app.lower()}-dsn.algolia.net/1/indexes/{index}",
+            params={"query": query, "hitsPerPage": limit},
+            headers={"x-algolia-application-id": app, "x-algolia-api-key": key},
+        )
         return [p for h in (data or {}).get("hits") or [] if (p := parse_hit(h))]

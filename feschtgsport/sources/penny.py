@@ -10,7 +10,7 @@ class PennyCatalog(ReweCatalog):
     name = "penny"
     chain = "penny"
     shop = SHOP
-    status = "experimental"   # search verified by others; the category walk is unverified
+    status = "experimental"  # search verified by others; the category walk is unverified
     endpoint = "www.penny.at/api/product-discovery"
     description = "PENNY online assortment with today's prices."
 

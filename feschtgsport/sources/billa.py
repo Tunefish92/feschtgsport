@@ -54,9 +54,16 @@ class _BillaLeaflets(LeafletSource):
         for year, week, thursday in leaflet_weeks(date.today()):
             slug = f"{self.prefix}_kw{week}_{year}_{region}"
             async for rec in publitas.read_publication(
-                    ctx, f"https://view.publitas.com/{self.group}/{slug}", source=self.name, chain=self.chain,
-                    leaflet_id=slug, title=f"{self.label} Flugblatt KW {week}", valid_from=thursday,
-                    valid_to=thursday + timedelta(days=6), region=region):
+                ctx,
+                f"https://view.publitas.com/{self.group}/{slug}",
+                source=self.name,
+                chain=self.chain,
+                leaflet_id=slug,
+                title=f"{self.label} Flugblatt KW {week}",
+                valid_from=thursday,
+                valid_to=thursday + timedelta(days=6),
+                region=region,
+            ):
                 yield rec
                 n += 1
                 if ctx.limit and n >= ctx.limit:

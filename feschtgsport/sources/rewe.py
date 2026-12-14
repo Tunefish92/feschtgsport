@@ -26,16 +26,27 @@ from feschtgsport.sources.base import CatalogSource, Context, OfferSource
 
 log = logging.getLogger(__name__)
 
-PAGE_SIZE = 500          # more is a 400
-SEARCH_CAP = 1000        # hits one category or search can return
+PAGE_SIZE = 500  # more is a 400
+SEARCH_CAP = 1000  # hits one category or search can return
 
 # Top level of shop.billa.at, used when the category page cannot be read.
 BILLA_FALLBACK = [
-    "obst-und-gemuese-13751", "brot-und-gebaeck-15520", "getraenke-13784", "kuehlwaren-15416",
-    "tiefkuehl-15415", "vorratsschrank-15012", "suesses-und-salziges-15159",
-    "drogerie-und-kosmetik-15274", "kueche-haushalt-und-garten-15320", "haustier-15672",
-    "wurst-schinken-und-speck-15572", "baby-und-kleinkind-15671", "fisch-und-meeresfruechte-15573",
-    "schnelle-kueche-15389", "fleisch-15571", "fleisch-wurst-und-fisch-ersatz-15215",
+    "obst-und-gemuese-13751",
+    "brot-und-gebaeck-15520",
+    "getraenke-13784",
+    "kuehlwaren-15416",
+    "tiefkuehl-15415",
+    "vorratsschrank-15012",
+    "suesses-und-salziges-15159",
+    "drogerie-und-kosmetik-15274",
+    "kueche-haushalt-und-garten-15320",
+    "haustier-15672",
+    "wurst-schinken-und-speck-15572",
+    "baby-und-kleinkind-15671",
+    "fisch-und-meeresfruechte-15573",
+    "schnelle-kueche-15389",
+    "fleisch-15571",
+    "fleisch-wurst-und-fisch-ersatz-15215",
 ]
 
 _CATEGORY_LINK = re.compile(r'/kategorie/([a-z0-9][a-z0-9-]*-\d+)(?=["/?#])')
@@ -65,8 +76,11 @@ def parse_product(p: dict, chain: str, origin: str) -> Optional[Product]:
     reference = max([c for c in (standard, crossed) if c is not None], default=None)
     loyalty = _int((price.get("loyalty") or {}).get("value"))
 
-    unit_price, unit = units.per_base(units.cents(_int(regular.get("perStandardizedQuantity"))),
-                                      price.get("basePriceFactor") or 1, price.get("baseUnitShort"))
+    unit_price, unit = units.per_base(
+        units.cents(_int(regular.get("perStandardizedQuantity"))),
+        price.get("basePriceFactor") or 1,
+        price.get("baseUnitShort"),
+    )
     size_text = " ".join(str(x) for x in (p.get("amount"), p.get("volumeLabelShort")) if x) or None
     quantity, q_unit = units.normalize(p.get("amount"), p.get("volumeLabelShort"))
     if quantity is None and unit:
@@ -78,32 +92,43 @@ def parse_product(p: dict, chain: str, origin: str) -> Optional[Product]:
             pair = (current, _int(regular.get("perStandardizedQuantity")))
         factor = units.number(price.get("basePriceFactor")) or 1
         if all(pair):
-            quantity, q_unit = units.normalize(round(pair[0] / pair[1] * factor, 3),
-                                               price.get("baseUnitShort"))
+            quantity, q_unit = units.normalize(round(pair[0] / pair[1] * factor, 3), price.get("baseUnitShort"))
     if q_unit and unit and q_unit != unit:
         quantity = None  # "6 Stück" priced per kg: the size says nothing about the unit price
 
     promo_text = units.clean_text(regular.get("promotionText"))
     starts, ends = units.to_day(price.get("validityStart")), units.to_day(price.get("validityEnd"))
-    on_promotion = bool(p.get("inPromotion")) or (reference is not None and reference > current) \
-        or bool(promo_text) or bool(starts or ends)
+    on_promotion = (
+        bool(p.get("inPromotion"))
+        or (reference is not None and reference > current)
+        or bool(promo_text)
+        or bool(starts or ends)
+    )
     trail = (p.get("parentCategories") or [[]])[0] or []
     images = p.get("images") or []
     image = images[0] if images and isinstance(images[0], str) else None
     badges = p.get("badges") or []
     return Product(
-        chain=chain, id=str(p["sku"]), name=p["name"].strip(),
+        chain=chain,
+        id=str(p["sku"]),
+        name=p["name"].strip(),
         brand=((p.get("brand") or {}).get("name") or None),
         price=units.cents(current),
         regular_price=units.cents(reference) if reference is not None and reference > current else None,
         loyalty_price=units.cents(loyalty) if loyalty is not None and loyalty < current else None,
-        unit_price=unit_price, unit=unit, quantity=quantity, size_text=size_text,
-        on_promotion=on_promotion, promotion_text=promo_text,
-        promotion_from=starts, promotion_to=ends,
+        unit_price=unit_price,
+        unit=unit,
+        quantity=quantity,
+        size_text=size_text,
+        on_promotion=on_promotion,
+        promotion_text=promo_text,
+        promotion_from=starts,
+        promotion_to=ends,
         category=" / ".join(c.get("name", "") for c in trail if c.get("name")) or None,
         bio=("pp-bio" in badges) or None,
         url=f"{origin}/produkte/{p['slug']}" if p.get("slug") else None,
-        image=image, raw=p,
+        image=image,
+        raw=p,
     )
 
 
@@ -112,13 +137,25 @@ def product_to_offer(prod: Product, source: str) -> Offer:
     if prod.loyalty_price is not None:
         conditions = "; ".join(x for x in (conditions, "Preis mit jö") if x)
     return Offer(
-        source=source, chain=prod.chain, id=prod.id, title=prod.name, brand=prod.brand,
+        source=source,
+        chain=prod.chain,
+        id=prod.id,
+        title=prod.name,
+        brand=prod.brand,
         price=prod.loyalty_price if prod.loyalty_price is not None else prod.price,
         regular_price=prod.regular_price or (prod.price if prod.loyalty_price is not None else None),
-        unit_price=prod.unit_price, unit=prod.unit, size_text=prod.size_text,
-        valid_from=prod.promotion_from, valid_to=prod.promotion_to,
-        conditions=conditions, requires_loyalty=prod.loyalty_price is not None,
-        product_id=prod.id, category=prod.category, url=prod.url, image=prod.image, raw=prod.raw,
+        unit_price=prod.unit_price,
+        unit=prod.unit,
+        size_text=prod.size_text,
+        valid_from=prod.promotion_from,
+        valid_to=prod.promotion_to,
+        conditions=conditions,
+        requires_loyalty=prod.loyalty_price is not None,
+        product_id=prod.id,
+        category=prod.category,
+        url=prod.url,
+        image=prod.image,
+        raw=prod.raw,
     )
 
 
@@ -154,13 +191,16 @@ class ReweShop:
             leaves += kids or [top]
         return list(dict.fromkeys(leaves))
 
-    async def category_products(self, ctx: Context, slug: str, params: Optional[dict] = None,
-                                depth: int = 0) -> AsyncIterator[dict]:
+    async def category_products(
+        self, ctx: Context, slug: str, params: Optional[dict] = None, depth: int = 0
+    ) -> AsyncIterator[dict]:
         page, seen = 0, 0
         while True:
-            data = await ctx.http.get_json(f"{self.api}/categories/{slug}/products",
-                                           params={"page": page, "pageSize": PAGE_SIZE, **(params or {})},
-                                           ok=(400, 404))
+            data = await ctx.http.get_json(
+                f"{self.api}/categories/{slug}/products",
+                params={"page": page, "pageSize": PAGE_SIZE, **(params or {})},
+                ok=(400, 404),
+            )
             results = (data or {}).get("results") or []
             total = (data or {}).get("total") or (data or {}).get("count") or 0
             if page == 0 and total >= SEARCH_CAP and depth < 2:
@@ -181,9 +221,9 @@ class ReweShop:
         """The plain product listing without a category: capped at 1000 hits,
         the fallback when no category can be found."""
         for page in range(SEARCH_CAP // PAGE_SIZE):
-            data = await ctx.http.get_json(f"{self.api}/products",
-                                           params={"page": page, "pageSize": PAGE_SIZE, **(params or {})},
-                                           ok=(400, 404))
+            data = await ctx.http.get_json(
+                f"{self.api}/products", params={"page": page, "pageSize": PAGE_SIZE, **(params or {})}, ok=(400, 404)
+            )
             results = (data or {}).get("results") or []
             for p in results:
                 yield p
@@ -207,8 +247,9 @@ class ReweShop:
         out: list[dict] = []
         offset = 0
         while len(out) < limit:
-            data = await ctx.http.get_json(f"{self.api}/products",
-                                           params={"term": term, "pageSize": 48, "offset": offset}, ok=(400, 404))
+            data = await ctx.http.get_json(
+                f"{self.api}/products", params={"term": term, "pageSize": 48, "offset": offset}, ok=(400, 404)
+            )
             results = (data or {}).get("results") or []
             out += results
             if len(results) < 48:
@@ -231,8 +272,11 @@ class ReweCatalog(CatalogSource):
                     return
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
-        return [p for raw in await self.shop.search(ctx, query, limit)
-                if (p := parse_product(raw, self.chain, self.shop.origin))]
+        return [
+            p
+            for raw in await self.shop.search(ctx, query, limit)
+            if (p := parse_product(raw, self.chain, self.shop.origin))
+        ]
 
 
 class ReweOffers(OfferSource):

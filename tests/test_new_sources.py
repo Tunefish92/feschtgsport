@@ -14,23 +14,44 @@ TODAY = date.today()
 # ---------------------------------------------------------------- LIDL leaflets
 def overview(end=None):
     end = end or (TODAY + timedelta(days=3)).isoformat()
-    flyer = {"id": "01a2171c", "name": "Ab Donnerstag 10.12.", "title": "Flugblatt",
-             "startDate": "2026-12-06", "endDate": end, "offerStartDate": "2026-12-10", "offerEndDate": end,
-             "pdfUrl": "https://assets.leaflets.schwarz/leaflets/pdfs/01a2171c/a.pdf",
-             "flyerUrlAbsolute": "https://www.lidl.at/l/de/flugblatt/ab-donnerstag/ar/0",
-             "flyerJson": "https://endpoints.leaflets.schwarz/v4/flyer?version=4&flyer_identifier=ab-do&client=lidl",
-             "thumbnailUrl": "https://imgproxy.leaflets.schwarz/t/rs:fit:400:400:1/g:no/x.jpg"}
+    flyer = {
+        "id": "01a2171c",
+        "name": "Ab Donnerstag 10.12.",
+        "title": "Flugblatt",
+        "startDate": "2026-12-06",
+        "endDate": end,
+        "offerStartDate": "2026-12-10",
+        "offerEndDate": end,
+        "pdfUrl": "https://assets.leaflets.schwarz/leaflets/pdfs/01a2171c/a.pdf",
+        "flyerUrlAbsolute": "https://www.lidl.at/l/de/flugblatt/ab-donnerstag/ar/0",
+        "flyerJson": "https://endpoints.leaflets.schwarz/v4/flyer?version=4&flyer_identifier=ab-do&client=lidl",
+        "thumbnailUrl": "https://imgproxy.leaflets.schwarz/t/rs:fit:400:400:1/g:no/x.jpg",
+    }
     travel = {**flyer, "id": "reise", "title": "Reisen"}
-    return {"categories": [
-        {"name": "Wochenaktionen Flugblatt", "subcategories": [{"name": "Aktuelle Flugblätter", "flyers": [flyer]}]},
-        {"name": "Lidl Reisen", "subcategories": [{"name": "Aktuelle Reiseprospekte", "flyers": [travel]}]}]}
+    return {
+        "categories": [
+            {
+                "name": "Wochenaktionen Flugblatt",
+                "subcategories": [{"name": "Aktuelle Flugblätter", "flyers": [flyer]}],
+            },
+            {"name": "Lidl Reisen", "subcategories": [{"name": "Aktuelle Reiseprospekte", "flyers": [travel]}]},
+        ]
+    }
 
 
 async def test_lidl_leaflets_with_pages(router, ctx):
     router.on("endpoints.leaflets.schwarz/v4/overview", overview())
-    router.on("endpoints.leaflets.schwarz/v4/flyer", {"flyer": {"pages": [
-        {"number": 2, "image": "https://imgproxy.leaflets.schwarz/2.jpg"},
-        {"number": 1, "image": "https://imgproxy.leaflets.schwarz/1.jpg", "zoom": "https://z/1.jpg"}]}})
+    router.on(
+        "endpoints.leaflets.schwarz/v4/flyer",
+        {
+            "flyer": {
+                "pages": [
+                    {"number": 2, "image": "https://imgproxy.leaflets.schwarz/2.jpg"},
+                    {"number": 1, "image": "https://imgproxy.leaflets.schwarz/1.jpg", "zoom": "https://z/1.jpg"},
+                ]
+            }
+        },
+    )
     got = await collect_all(lidl.LidlLeaflets().fetch(ctx))
     assert [l.id for l in got] == ["01a2171c"]  # travel brochures left out
     l = got[0]
@@ -81,18 +102,28 @@ def test_mueller_prospekte():
     got = mueller.parse_prospekte(PROSPEKTE)
     assert [(l.title, str(l.valid_from), str(l.valid_to)) for l in got] == [
         ("Müller Drogerie KW51 2026", "2026-12-14", "2026-12-19"),
-        ("Müller Industrieflyer Loreal KW49 2026", "2026-11-30", "2026-12-31")]
+        ("Müller Industrieflyer Loreal KW49 2026", "2026-11-30", "2026-12-31"),
+    ]
     assert got[0].pdf_url == got[0].url and got[0].chain == "mueller"
 
 
 def test_mueller_products_from_every_embedding():
-    product = {"productId": "2123456", "name": "Balea Duschgel", "brand": {"name": "Balea"},
-               "price": {"value": "0,95 €"}, "oldPrice": "1,15", "quantityOfContent": "300 ml",
-               "ean": "4066447000000", "productUrl": "/p/balea-duschgel/"}
+    product = {
+        "productId": "2123456",
+        "name": "Balea Duschgel",
+        "brand": {"name": "Balea"},
+        "price": {"value": "0,95 €"},
+        "oldPrice": "1,15",
+        "quantityOfContent": "300 ml",
+        "ean": "4066447000000",
+        "productUrl": "/p/balea-duschgel/",
+    }
     flight = json.dumps(json.dumps({"products": [product]})[1:-1])[1:-1]  # escaped as in the RSC payload
-    html = (f'<script>self.__next_f.push([1,"{flight}"])</script>'
-            '<script type="application/ld+json">{"@type":"Product","name":"Nivea Creme","sku":"999",'
-            '"brand":{"name":"Nivea"},"offers":{"price":"2.49"}}</script>')
+    html = (
+        f'<script>self.__next_f.push([1,"{flight}"])</script>'
+        '<script type="application/ld+json">{"@type":"Product","name":"Nivea Creme","sku":"999",'
+        '"brand":{"name":"Nivea"},"offers":{"price":"2.49"}}</script>'
+    )
     got = {p.id: p for p in mueller.products_in(html)}
     p = got["2123456"]
     assert (p.price, p.regular_price, p.on_promotion, p.quantity, p.brand) == (0.95, 1.15, True, 0.3, "Balea")
@@ -102,9 +133,11 @@ def test_mueller_products_from_every_embedding():
 
 async def test_mueller_catalog_stops_on_an_empty_page(router, ctx, monkeypatch):
     monkeypatch.setattr(mueller, "CATEGORIES", ["drogerie"])
-    page = ('<script id="__NEXT_DATA__" type="application/json">' +
-            json.dumps({"props": {"products": [{"productId": "1", "name": "A", "price": 1.99, "oldPrice": 2.49}]}}) +
-            "</script>")
+    page = (
+        '<script id="__NEXT_DATA__" type="application/json">'
+        + json.dumps({"props": {"products": [{"productId": "1", "name": "A", "price": 1.99, "oldPrice": 2.49}]}})
+        + "</script>"
+    )
     router.on("www.mueller.at/c/drogerie/", lambda r: page if r.url.params["page"] == "1" else "<html></html>")
     got = await collect_all(mueller.MuellerCatalog().fetch(ctx))
     assert [type(r).__name__ for r in got] == ["Product", "Offer"]
@@ -112,16 +145,38 @@ async def test_mueller_catalog_stops_on_an_empty_page(router, ctx, monkeypatch):
 
 
 # ---------------------------------------------------------------- BIPA
-SHOP_PAGE = ('<script id="mobify-data" type="application/json">' + json.dumps({"__CONFIG__": {"app": {
-    "commerceAPI": {"proxyPath": "/mobify/proxy/api", "parameters": {
-        "clientId": "c1", "organizationId": "f_ecom_bipa_prd", "shortCode": "abc", "siteId": "AT"}}}}}) + "</script>")
+SHOP_PAGE = (
+    '<script id="mobify-data" type="application/json">'
+    + json.dumps(
+        {
+            "__CONFIG__": {
+                "app": {
+                    "commerceAPI": {
+                        "proxyPath": "/mobify/proxy/api",
+                        "parameters": {
+                            "clientId": "c1",
+                            "organizationId": "f_ecom_bipa_prd",
+                            "shortCode": "abc",
+                            "siteId": "AT",
+                        },
+                    }
+                }
+            }
+        }
+    )
+    + "</script>"
+)
 
 
 def test_bipa_config_and_hits():
     assert bipa.find_config(SHOP_PAGE)["organizationId"] == "f_ecom_bipa_prd"
-    hit = {"productId": "1001", "productName": "BI GOOD Shampoo 250 ml", "price": 2.99,
-           "productPromotions": [{"promotionalPrice": 1.99, "calloutMsg": "-33 %"}],
-           "image": {"link": "https://img/1.jpg"}}
+    hit = {
+        "productId": "1001",
+        "productName": "BI GOOD Shampoo 250 ml",
+        "price": 2.99,
+        "productPromotions": [{"promotionalPrice": 1.99, "calloutMsg": "-33 %"}],
+        "image": {"link": "https://img/1.jpg"},
+    }
     p = bipa.parse_hit(hit)
     assert (p.price, p.regular_price, p.promotion_text, p.quantity, p.unit_price) == (1.99, 2.99, "-33 %", 0.25, 7.96)
     assert p.url == "https://www.bipa.at/p/bi-good-shampoo-250-ml/1001"
@@ -129,20 +184,35 @@ def test_bipa_config_and_hits():
 
 async def test_bipa_guest_login_and_category_walk(router, ctx):
     router.on("www.bipa.at/", SHOP_PAGE)
-    router.on("www.bipa.at/mobify/proxy/api/shopper/auth/v1/organizations/f_ecom_bipa_prd/oauth2/authorize",
-              lambda r: httpx.Response(303, headers={"location": "https://www.bipa.at/callback?code=CODE&usid=U1"}))
-    router.on("www.bipa.at/mobify/proxy/api/shopper/auth/v1/organizations/f_ecom_bipa_prd/oauth2/token",
-              {"access_token": "TOKEN"})
+    router.on(
+        "www.bipa.at/mobify/proxy/api/shopper/auth/v1/organizations/f_ecom_bipa_prd/oauth2/authorize",
+        lambda r: httpx.Response(303, headers={"location": "https://www.bipa.at/callback?code=CODE&usid=U1"}),
+    )
+    router.on(
+        "www.bipa.at/mobify/proxy/api/shopper/auth/v1/organizations/f_ecom_bipa_prd/oauth2/token",
+        {"access_token": "TOKEN"},
+    )
 
     def search(r):
         refine = r.url.params.get("refine")
         if refine == "cgid=root":
-            return {"total": 2, "hits": [], "refinements": [{"attributeId": "cgid", "values": [
-                {"value": "pflege", "hitCount": 1}, {"value": "haar", "hitCount": 1}]}]}
+            return {
+                "total": 2,
+                "hits": [],
+                "refinements": [
+                    {
+                        "attributeId": "cgid",
+                        "values": [{"value": "pflege", "hitCount": 1}, {"value": "haar", "hitCount": 1}],
+                    }
+                ],
+            }
         pid = "1" if refine == "cgid=pflege" else "2"
         promo = [{"promotionalPrice": 0.99}] if pid == "2" else []
-        return {"total": 1, "hits": [{"productId": pid, "productName": f"Artikel {pid}", "price": 1.49,
-                                      "productPromotions": promo}]}
+        return {
+            "total": 1,
+            "hits": [{"productId": pid, "productName": f"Artikel {pid}", "price": 1.49, "productPromotions": promo}],
+        }
+
     router.on("www.bipa.at/mobify/proxy/api/search/shopper-search", search)
     got = await collect_all(bipa.BipaCatalog().fetch(ctx))
     assert [(type(r).__name__, r.id) for r in got] == [("Product", "1"), ("Product", "2"), ("Offer", "2")]
@@ -160,9 +230,21 @@ async def test_generic_resolver_finds_a_pdf(router, ctx):
 
 def test_leaflet_pages_are_stored():
     s = Store(":memory:")
-    s.save_leaflets([Leaflet(source="lidl-flugblatt", chain="lidl", id="a", title="Flugblatt",
-                             valid_to=TODAY, page_images=["https://p/1.jpg", "https://p/2.jpg"])])
+    s.save_leaflets(
+        [
+            Leaflet(
+                source="lidl-flugblatt",
+                chain="lidl",
+                id="a",
+                title="Flugblatt",
+                valid_to=TODAY,
+                page_images=["https://p/1.jpg", "https://p/2.jpg"],
+            )
+        ]
+    )
     row = s.leaflet("lidl-flugblatt", "a")
-    assert json.loads(row["page_images"]) == ["https://p/1.jpg", "https://p/2.jpg"] and row["cover"] == "https://p/1.jpg"
+    assert (
+        json.loads(row["page_images"]) == ["https://p/1.jpg", "https://p/2.jpg"] and row["cover"] == "https://p/1.jpg"
+    )
     s.save_leaflets([Leaflet(source="lidl-flugblatt", chain="lidl", id="a", title="Flugblatt", valid_to=TODAY)])
     assert json.loads(s.leaflet("lidl-flugblatt", "a")["page_images"])  # a later run without pages keeps them

@@ -46,7 +46,7 @@ def test_days_are_austrian():
 
 def test_provinces():
     assert province_slug("9020") == "kaernten"
-    assert province_slug("9900") == "tirol"       # East Tyrol
+    assert province_slug("9900") == "tirol"  # East Tyrol
     assert province_slug("6850") == "vorarlberg"
     assert province_slug("3100") == "niederoesterreich"
     assert province_name("9020") == "Kärnten"

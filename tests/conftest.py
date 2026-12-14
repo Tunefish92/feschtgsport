@@ -52,6 +52,7 @@ class Router:
 
 class Seq(list):
     """Answers given one per call."""
+
     _sequence = True
 
 

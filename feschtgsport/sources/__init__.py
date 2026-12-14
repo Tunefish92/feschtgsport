@@ -20,13 +20,33 @@ from feschtgsport.sources.spar import SparCatalog, SparLeaflets, SparOffers
 
 ALL: list[type[Source]] = [
     # catalogue: the whole online assortment with today's price
-    BillaCatalog, PennyCatalog, SparCatalog, HoferCatalog, LidlCatalog, DmCatalog, MpreisCatalog, GurkerlSearch,
-    BipaCatalog, MuellerCatalog,
+    BillaCatalog,
+    PennyCatalog,
+    SparCatalog,
+    HoferCatalog,
+    LidlCatalog,
+    DmCatalog,
+    MpreisCatalog,
+    GurkerlSearch,
+    BipaCatalog,
+    MuellerCatalog,
     # promotions straight from the chains' APIs
-    BillaOffers, PennyOffers, SparOffers, HoferOffers, LidlPlusOffers, GurkerlOffers,
+    BillaOffers,
+    PennyOffers,
+    SparOffers,
+    HoferOffers,
+    LidlPlusOffers,
+    GurkerlOffers,
     # leaflets (Aktionsblätter) with their pages, and the leaflet offer aggregator
-    BillaLeaflets, BillaPlusLeaflets, SparLeaflets, HoferLeaflets, LidlLeaflets, TundgLeaflets, MpreisLeaflets,
-    MuellerLeaflets, MarktguruOffers,
+    BillaLeaflets,
+    BillaPlusLeaflets,
+    SparLeaflets,
+    HoferLeaflets,
+    LidlLeaflets,
+    TundgLeaflets,
+    MpreisLeaflets,
+    MuellerLeaflets,
+    MarktguruOffers,
 ]
 
 BY_NAME: dict[str, type[Source]] = {cls.name: cls for cls in ALL}
@@ -39,8 +59,9 @@ def get(name: str) -> Source:
         raise KeyError(f"unknown source {name!r}; known: {', '.join(BY_NAME)}") from None
 
 
-def select(names: list[str] | None = None, kinds: list[str] | None = None,
-           include_experimental: bool = True) -> list[Source]:
+def select(
+    names: list[str] | None = None, kinds: list[str] | None = None, include_experimental: bool = True
+) -> list[Source]:
     out = []
     for cls in ALL:
         if names and cls.name not in names:

@@ -23,7 +23,9 @@ log = logging.getLogger(__name__)
 
 PUBLITAS_IMAGE = re.compile(r"""(?:https?://[^"'\s<>]+)?/\d+/\d+/pages/[0-9a-f-]{20,}-at(\d+)\.(?:jpg|png|webp)""")
 PDF_LINK = re.compile(r"""https?://[^"'\s<>]+?\.pdf(?:\?[^"'\s<>]*)?""", re.I)
-OG_IMAGE = re.compile(r"""<meta[^>]+(?:property|name)=["'](?:og:image|image_src|twitter:image(?::src)?)["'][^>]*>""", re.I)
+OG_IMAGE = re.compile(
+    r"""<meta[^>]+(?:property|name)=["'](?:og:image|image_src|twitter:image(?::src)?)["'][^>]*>""", re.I
+)
 CONTENT = re.compile(r"""content=["']([^"']+)["']""", re.I)
 MAX_PAGES = 120
 
@@ -62,7 +64,7 @@ async def numbered_images(ctx: Context, first: str, pattern: str = r"_(\d+)(\.(?
     m = re.search(pattern, first)
     if not m:
         return [first]
-    head, tail = first[:m.start(1)], first[m.end(1):]
+    head, tail = first[: m.start(1)], first[m.end(1) :]
     images = [first]
     for n in range(int(m[1]) + 1, MAX_PAGES + 1):
         url = f"{head}{n}{tail}"
@@ -93,7 +95,9 @@ async def resolve(ctx: Context, url: str) -> tuple[list[str], Optional[str]]:
         base = re.sub(r"/page/\d+/?$", "", url.split("?")[0].rstrip("/"))
         data = await ctx.http.get_json(f"{base}/data.json", ok=(403, 404))
         if data and data.get("numPages"):
-            return await publitas_pages(ctx, base, data["numPages"]), pdf or (data.get("config") or {}).get("downloadPdfUrl")
+            return await publitas_pages(ctx, base, data["numPages"]), pdf or (data.get("config") or {}).get(
+                "downloadPdfUrl"
+            )
     for image in meta_images(html, url):
         if re.search(r"_1\.(?:jpg|png|webp)$", image):
             return await numbered_images(ctx, image), pdf

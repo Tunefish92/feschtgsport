@@ -24,11 +24,25 @@ log = logging.getLogger(__name__)
 URL = "https://heisse-preise.io/data/latest-canonical.json"
 
 # Heisse Preise store -> our chain (German and Slovenian stores are skipped)
-STORES = {"billa": "billa", "spar": "spar", "hofer": "hofer", "lidl": "lidl", "dm": "dm", "penny": "penny",
-          "mpreis": "mpreis", "unimarkt": "unimarkt", "bipa": "bipa", "mueller": "mueller"}
+STORES = {
+    "billa": "billa",
+    "spar": "spar",
+    "hofer": "hofer",
+    "lidl": "lidl",
+    "dm": "dm",
+    "penny": "penny",
+    "mpreis": "mpreis",
+    "unimarkt": "unimarkt",
+    "bipa": "bipa",
+    "mueller": "mueller",
+}
 
-URL_PREFIX = {"billa": "https://shop.billa.at/produkte/", "penny": "https://www.penny.at/produkte/",
-              "mpreis": "https://www.mpreis.at/shop/p/", "dm": "https://www.dm.at/product-p"}
+URL_PREFIX = {
+    "billa": "https://shop.billa.at/produkte/",
+    "penny": "https://www.penny.at/produkte/",
+    "mpreis": "https://www.mpreis.at/shop/p/",
+    "dm": "https://www.dm.at/product-p",
+}
 
 
 def items(path: str) -> Iterator[dict]:
@@ -45,16 +59,17 @@ def import_file(store: Store, path: str, chains: Optional[set[str]] = None) -> d
             if not chain or (chains and chain not in chains) or not item.get("id"):
                 continue
             pid = str(item["id"])
-            history = sorted((h for h in item.get("priceHistory") or [] if h.get("date")),
-                             key=lambda h: h["date"])
+            history = sorted((h for h in item.get("priceHistory") or [] if h.get("date")), key=lambda h: h["date"])
             if not history:
                 continue
             quantity, unit = units.normalize(item.get("quantity"), item.get("unit"))
             last_day = history[-1]["date"][:10]
             first_day = history[0]["date"][:10]
             for h in history:
-                store.db.execute("INSERT OR IGNORE INTO prices (chain, id, date, price, on_promotion) VALUES (?,?,?,?,0)",
-                                 (chain, pid, h["date"][:10], units.money(h.get("price"))))
+                store.db.execute(
+                    "INSERT OR IGNORE INTO prices (chain, id, date, price, on_promotion) VALUES (?,?,?,?,0)",
+                    (chain, pid, h["date"][:10], units.money(h.get("price"))),
+                )
             url = item.get("url")
             if url and not str(url).startswith("http"):
                 url = URL_PREFIX.get(chain, "") + str(url) if chain in URL_PREFIX else None
@@ -65,9 +80,20 @@ def import_file(store: Store, path: str, chains: Optional[set[str]] = None) -> d
                    ON CONFLICT (chain, id) DO UPDATE SET first_seen=MIN(first_seen, excluded.first_seen),
                        quantity=COALESCE(quantity, excluded.quantity), unit=COALESCE(unit, excluded.unit),
                        url=COALESCE(url, excluded.url)""",
-                (chain, pid, str(item.get("name") or pid).strip(), quantity, unit,
-                 int(bool(item.get("bio"))), url, price, units.unit_price_of(price, quantity, unit),
-                 first_day, last_day))
+                (
+                    chain,
+                    pid,
+                    str(item.get("name") or pid).strip(),
+                    quantity,
+                    unit,
+                    int(bool(item.get("bio"))),
+                    url,
+                    price,
+                    units.unit_price_of(price, quantity, unit),
+                    first_day,
+                    last_day,
+                ),
+            )
             counts[chain] = counts.get(chain, 0) + 1
     return counts
 

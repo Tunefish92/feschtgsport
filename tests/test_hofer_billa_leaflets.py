@@ -6,12 +6,17 @@ from feschtgsport.sources import billa, hofer, publitas
 from tests.conftest import collect_all
 
 
-def hofer_item(sku="000000000000778937", name="Bergbauern Haltbar-Milch", cents=142,
-               comparison="€ 1,42/1 l", was=None):
-    return {"sku": sku, "name": name, "brandName": "SALZBURG MILCH", "sellingSize": "1 l per Packung",
-            "urlSlugText": "bergbauern-haltbar-milch", "onSaleDate": "2026-11-13",
-            "assets": [{"url": "https://img/{width}/{slug}.jpg"}],
-            "price": {"amount": cents, "comparisonDisplay": comparison, "wasPriceDisplay": was}}
+def hofer_item(sku="000000000000778937", name="Bergbauern Haltbar-Milch", cents=142, comparison="€ 1,42/1 l", was=None):
+    return {
+        "sku": sku,
+        "name": name,
+        "brandName": "SALZBURG MILCH",
+        "sellingSize": "1 l per Packung",
+        "urlSlugText": "bergbauern-haltbar-milch",
+        "onSaleDate": "2026-11-13",
+        "assets": [{"url": "https://img/{width}/{slug}.jpg"}],
+        "price": {"amount": cents, "comparisonDisplay": comparison, "wasPriceDisplay": was},
+    }
 
 
 def test_hofer_parse():
@@ -22,9 +27,16 @@ def test_hofer_parse():
 
 
 async def test_hofer_catalog_pages_by_offset(router, ctx):
-    router.on("asl.api.hofer.at/commerce/v3/product-search", lambda r: {
-        "meta": {"pagination": {"totalCount": 61}},
-        "data": [hofer_item(str(i + int(r.url.params["offset"]))) for i in range(60 if r.url.params["offset"] == "0" else 1)]})
+    router.on(
+        "asl.api.hofer.at/commerce/v3/product-search",
+        lambda r: {
+            "meta": {"pagination": {"totalCount": 61}},
+            "data": [
+                hofer_item(str(i + int(r.url.params["offset"])))
+                for i in range(60 if r.url.params["offset"] == "0" else 1)
+            ],
+        },
+    )
     got = await collect_all(hofer.HoferCatalog().fetch(ctx))
     assert len(got) == 61
     assert [q["offset"] for q in router.params("asl.api.hofer.at")] == ["0", "60"]
@@ -32,13 +44,26 @@ async def test_hofer_catalog_pages_by_offset(router, ctx):
 
 
 async def test_hofer_offers_per_promotion_week(router, ctx):
-    router.on("asl.api.hofer.at/commerce/v2/promotion-tree", {"data": {"promotions": [
-        {"key": "2026-12-14", "onSaleDateFrom": "2026-12-14", "themes": [{"title": "Weihnachtsbäckerei"}]},
-        {"key": "2026-12-17", "onSaleDateFrom": "2026-12-17", "themes": []}]}})
-    router.on("asl.api.hofer.at/commerce/v3/product-search", lambda r: {
-        "meta": {"pagination": {"totalCount": 1}}, "data": [hofer_item(r.url.params["promotionKey"][-2:])]})
+    router.on(
+        "asl.api.hofer.at/commerce/v2/promotion-tree",
+        {
+            "data": {
+                "promotions": [
+                    {"key": "2026-12-14", "onSaleDateFrom": "2026-12-14", "themes": [{"title": "Weihnachtsbäckerei"}]},
+                    {"key": "2026-12-17", "onSaleDateFrom": "2026-12-17", "themes": []},
+                ]
+            }
+        },
+    )
+    router.on(
+        "asl.api.hofer.at/commerce/v3/product-search",
+        lambda r: {"meta": {"pagination": {"totalCount": 1}}, "data": [hofer_item(r.url.params["promotionKey"][-2:])]},
+    )
     got = await collect_all(hofer.HoferOffers().fetch(ctx))
-    assert [(o.id, str(o.valid_from)) for o in got] == [("2026-12-14:14", "2026-12-14"), ("2026-12-17:17", "2026-12-17")]
+    assert [(o.id, str(o.valid_from)) for o in got] == [
+        ("2026-12-14:14", "2026-12-14"),
+        ("2026-12-17:17", "2026-12-17"),
+    ]
     assert got[0].conditions == "Weihnachtsbäckerei"
 
 
@@ -49,23 +74,46 @@ def test_publitas_spreads():
 
 
 def hotspots(*items):
-    return [{"type": "product", "products": [
-        {"title": t, "brand": "Ja! Natürlich", "price": "2.99", "discountedPrice": d, "webshopIdentifier": i,
-         "description": "500 g (1 kg = 3,98)", "photoUrls": [{"full": "/img/a.jpg"}]} for t, d, i in items]},
-        {"type": "link", "url": "https://x"}]
+    return [
+        {
+            "type": "product",
+            "products": [
+                {
+                    "title": t,
+                    "brand": "Ja! Natürlich",
+                    "price": "2.99",
+                    "discountedPrice": d,
+                    "webshopIdentifier": i,
+                    "description": "500 g (1 kg = 3,98)",
+                    "photoUrls": [{"full": "/img/a.jpg"}],
+                }
+                for t, d, i in items
+            ],
+        },
+        {"type": "link", "url": "https://x"},
+    ]
 
 
 async def test_hofer_leaflet_reads_publitas_hotspots(router, ctx):
     year, week, _ = date.today().isocalendar()
     yy = year % 100
-    router.on("publish.prod.emea.cms.aldi.cx", {"blocks": [
-        {"href": f"https:\\/\\/katalog.hofer.at\\/flipbook_kw{week}_{yy}_0"},
-        {"href": "https://katalog.hofer.at/flipbook_kw1_20_0"}]})  # an old one
+    router.on(
+        "publish.prod.emea.cms.aldi.cx",
+        {
+            "blocks": [
+                {"href": f"https:\\/\\/katalog.hofer.at\\/flipbook_kw{week}_{yy}_0"},
+                {"href": "https://katalog.hofer.at/flipbook_kw1_20_0"},
+            ]
+        },
+    )  # an old one
     router.on(f"katalog.hofer.at/flipbook_kw{week}_{yy}_0/data.json", {"numPages": 3})
-    router.on(f"katalog.hofer.at/flipbook_kw{week}_{yy}_0/page/1/hotspots_data.json",
-              hotspots(("Butter", "1.99", "A1")))
-    router.on(f"katalog.hofer.at/flipbook_kw{week}_{yy}_0/page/2-3/hotspots_data.json",
-              hotspots(("Butter", "1.99", "A1"), ("Kekse", None, "")))
+    router.on(
+        f"katalog.hofer.at/flipbook_kw{week}_{yy}_0/page/1/hotspots_data.json", hotspots(("Butter", "1.99", "A1"))
+    )
+    router.on(
+        f"katalog.hofer.at/flipbook_kw{week}_{yy}_0/page/2-3/hotspots_data.json",
+        hotspots(("Butter", "1.99", "A1"), ("Kekse", None, "")),
+    )
     got = await collect_all(hofer.HoferLeaflets().fetch(ctx))
     leaflets = [r for r in got if isinstance(r, Leaflet)]
     offers = [r for r in got if isinstance(r, Offer)]
@@ -85,31 +133,46 @@ def test_billa_leaflet_weeks():
 
 
 def publitas_page(n):
-    return (f'<html><head><meta name="image_src" content="https://view.publitas.com/90963/3595392/pages/'
-            f'df347465-6c0c-45e1-a735-f9f2c92edb5{n}-at1600.jpg"></head></html>')
+    return (
+        f'<html><head><meta name="image_src" content="https://view.publitas.com/90963/3595392/pages/'
+        f'df347465-6c0c-45e1-a735-f9f2c92edb5{n}-at1600.jpg"></head></html>'
+    )
 
 
 async def test_billa_leaflets_use_the_province_and_collect_pages(router, ctx):
     def answer(r):
         if r.url.path.endswith("data.json"):
-            return {"numPages": 2, "config": {"publicationTitle": "BILLA KTN", "downloadPdfUrl": "https://x/b.pdf"},
-                    "spreads": [{"hotspots": hotspots(("Milch", "0.99", "9"))}]}
+            return {
+                "numPages": 2,
+                "config": {"publicationTitle": "BILLA KTN", "downloadPdfUrl": "https://x/b.pdf"},
+                "spreads": [{"hotspots": hotspots(("Milch", "0.99", "9"))}],
+            }
         m = re.search(r"/page/(\d+)$", r.url.path)
         return publitas_page(m[1]) if m else 404
+
     router.on("view.publitas.com/billa-at/", answer)
     got = await collect_all(billa.BillaLeaflets().fetch(ctx))
     leaflets = [r for r in got if isinstance(r, Leaflet)]
     assert leaflets and all(l.url.endswith("_kaernten") for l in leaflets)
     assert leaflets[0].page_images == [
         "https://view.publitas.com/90963/3595392/pages/df347465-6c0c-45e1-a735-f9f2c92edb51-at1600.jpg",
-        "https://view.publitas.com/90963/3595392/pages/df347465-6c0c-45e1-a735-f9f2c92edb52-at1600.jpg"]
+        "https://view.publitas.com/90963/3595392/pages/df347465-6c0c-45e1-a735-f9f2c92edb52-at1600.jpg",
+    ]
     assert leaflets[0].pdf_url == "https://x/b.pdf" and leaflets[0].chain == "billa"
     assert any(isinstance(r, Offer) and r.title == "Milch" for r in got)
     assert not router.sent("view.publitas.com/billa-plus")  # BILLA PLUS is its own source now
 
 
 async def test_billa_plus_is_a_chain_of_its_own(router, ctx):
-    router.on("view.publitas.com/billa-plus/", lambda r: {"numPages": 1} if r.url.path.endswith("data.json")
-              else publitas_page(1) if r.url.path.endswith("/page/1") else 404)
+    router.on(
+        "view.publitas.com/billa-plus/",
+        lambda r: (
+            {"numPages": 1}
+            if r.url.path.endswith("data.json")
+            else publitas_page(1)
+            if r.url.path.endswith("/page/1")
+            else 404
+        ),
+    )
     got = await collect_all(billa.BillaPlusLeaflets().fetch(ctx))
     assert got and all(l.chain == "billa-plus" and "billa_plus_fb_kw" in l.id for l in got)

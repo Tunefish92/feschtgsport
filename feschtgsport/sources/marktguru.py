@@ -34,27 +34,121 @@ API = "https://api.marktguru.at/api/v1/offers/search"
 PAGE = 100
 MAX_PER_TERM = 600
 
-SWEEP = ["milch", "joghurt", "käse", "butter", "topfen", "eier", "brot", "semmel", "fleisch", "faschiertes",
-         "schnitzel", "huhn", "wurst", "schinken", "speck", "fisch", "lachs", "obst", "äpfel", "bananen",
-         "gemüse", "tomaten", "kartoffel", "salat", "nudeln", "reis", "mehl", "zucker", "öl", "kaffee", "tee",
-         "schokolade", "kekse", "chips", "nüsse", "müsli", "marmelade", "honig", "saft", "mineralwasser",
-         "limonade", "cola", "bier", "wein", "sekt", "spirituosen", "pizza", "tiefkühl", "eis", "fertiggericht",
-         "suppe", "sauce", "konserven", "gewürze", "bio", "vegan", "baby", "windeln", "katzenfutter",
-         "hundefutter", "waschmittel", "weichspüler", "spülmittel", "geschirrspültabs", "reiniger",
-         "toilettenpapier", "küchenrolle", "taschentücher", "duschgel", "shampoo", "zahnpasta", "deo",
-         "creme", "rasierer"]
+SWEEP = [
+    "milch",
+    "joghurt",
+    "käse",
+    "butter",
+    "topfen",
+    "eier",
+    "brot",
+    "semmel",
+    "fleisch",
+    "faschiertes",
+    "schnitzel",
+    "huhn",
+    "wurst",
+    "schinken",
+    "speck",
+    "fisch",
+    "lachs",
+    "obst",
+    "äpfel",
+    "bananen",
+    "gemüse",
+    "tomaten",
+    "kartoffel",
+    "salat",
+    "nudeln",
+    "reis",
+    "mehl",
+    "zucker",
+    "öl",
+    "kaffee",
+    "tee",
+    "schokolade",
+    "kekse",
+    "chips",
+    "nüsse",
+    "müsli",
+    "marmelade",
+    "honig",
+    "saft",
+    "mineralwasser",
+    "limonade",
+    "cola",
+    "bier",
+    "wein",
+    "sekt",
+    "spirituosen",
+    "pizza",
+    "tiefkühl",
+    "eis",
+    "fertiggericht",
+    "suppe",
+    "sauce",
+    "konserven",
+    "gewürze",
+    "bio",
+    "vegan",
+    "baby",
+    "windeln",
+    "katzenfutter",
+    "hundefutter",
+    "waschmittel",
+    "weichspüler",
+    "spülmittel",
+    "geschirrspültabs",
+    "reiniger",
+    "toilettenpapier",
+    "küchenrolle",
+    "taschentücher",
+    "duschgel",
+    "shampoo",
+    "zahnpasta",
+    "deo",
+    "creme",
+    "rasierer",
+]
 
 # advertiser name as marktguru writes it -> chain slug
 CHAINS = [
-    (r"billa\s*plus|merkur", "billa-plus"), (r"billa", "billa"), (r"\bt\s*&\s*g\b|tundg", "tundg"), (r"interspar|eurospar|spar", "spar"),
-    (r"maximarkt", "spar"), (r"hofer", "hofer"), (r"lidl", "lidl"), (r"penny", "penny"),
-    (r"m\s*preis|mpreis", "mpreis"), (r"adeg", "adeg"), (r"nah\s*&?\s*frisch", "nahundfrisch"),
-    (r"unimarkt", "unimarkt"), (r"\bdm\b", "dm"), (r"bipa", "bipa"), (r"m[üu]ller", "mueller"),
-    (r"metro", "metro"), (r"kastner", "kastner"), (r"norma", "norma"), (r"sutterl[üu]ty", "sutterluety"),
-    (r"gurkerl", "gurkerl"), (r"etsan", "etsan"), (r"denn'?s", "denns"), (r"transgourmet", "transgourmet"),
+    (r"billa\s*plus|merkur", "billa-plus"),
+    (r"billa", "billa"),
+    (r"\bt\s*&\s*g\b|tundg", "tundg"),
+    (r"interspar|eurospar|spar", "spar"),
+    (r"maximarkt", "spar"),
+    (r"hofer", "hofer"),
+    (r"lidl", "lidl"),
+    (r"penny", "penny"),
+    (r"m\s*preis|mpreis", "mpreis"),
+    (r"adeg", "adeg"),
+    (r"nah\s*&?\s*frisch", "nahundfrisch"),
+    (r"unimarkt", "unimarkt"),
+    (r"\bdm\b", "dm"),
+    (r"bipa", "bipa"),
+    (r"m[üu]ller", "mueller"),
+    (r"metro", "metro"),
+    (r"kastner", "kastner"),
+    (r"norma", "norma"),
+    (r"sutterl[üu]ty", "sutterluety"),
+    (r"gurkerl", "gurkerl"),
+    (r"etsan", "etsan"),
+    (r"denn'?s", "denns"),
+    (r"transgourmet", "transgourmet"),
 ]
-GROCERY_INDUSTRIES = {"Supermarkt", "Supermärkte", "Lebensmittel", "Discounter", "Drogerie", "Drogerien",
-                      "Getränke", "Getränkemarkt", "Bio-Supermarkt", "Großhandel"}
+GROCERY_INDUSTRIES = {
+    "Supermarkt",
+    "Supermärkte",
+    "Lebensmittel",
+    "Discounter",
+    "Drogerie",
+    "Drogerien",
+    "Getränke",
+    "Getränkemarkt",
+    "Bio-Supermarkt",
+    "Großhandel",
+}
 
 
 def chain_slug(advertiser: Optional[str]) -> str:
@@ -62,12 +156,16 @@ def chain_slug(advertiser: Optional[str]) -> str:
     for pattern, slug in CHAINS:
         if re.search(pattern, name):
             return slug
-    return re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-                  ).strip("-") or "unbekannt"
+    return (
+        re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()).strip("-")
+        or "unbekannt"
+    )
 
 
 def extract_keys(html: str) -> Optional[tuple[str, str]]:
-    for block in re.findall(r'<script[^>]*type=["\']application/json["\'][^>]*>(.*?)</script>', html or "", re.S | re.I):
+    for block in re.findall(
+        r'<script[^>]*type=["\']application/json["\'][^>]*>(.*?)</script>', html or "", re.S | re.I
+    ):
         try:
             data = json.loads(block)
         except ValueError:
@@ -101,29 +199,50 @@ def parse_offer(raw: dict) -> Optional[Offer]:
     unit = (raw.get("unit") or {}).get("shortName")
     base = units.base_unit(unit)
     volume, quantity = raw.get("volume"), raw.get("quantity")
-    size_text = " ".join(str(x) for x in (quantity if quantity and quantity != 1 else None, "x" if quantity
-                         and quantity != 1 and volume else None, volume, unit if volume else None) if x) or None
+    size_text = (
+        " ".join(
+            str(x)
+            for x in (
+                quantity if quantity and quantity != 1 else None,
+                "x" if quantity and quantity != 1 and volume else None,
+                volume,
+                unit if volume else None,
+            )
+            if x
+        )
+        or None
+    )
     categories = raw.get("categories") or []
     loyalty = bool(raw.get("requiresLoyalityMembership")) or bool(
-        description and re.search(r"\bjö\b|lidl plus|app[- ]?(preis|coupon)|mit der .*app", description, re.I))
+        description and re.search(r"\bjö\b|lidl plus|app[- ]?(preis|coupon)|mit der .*app", description, re.I)
+    )
     return Offer(
-        source="marktguru", chain=chain_slug(advertiser), id=str(oid), title=title,
-        brand=brand, description=description,
+        source="marktguru",
+        chain=chain_slug(advertiser),
+        id=str(oid),
+        title=title,
+        brand=brand,
+        description=description,
         price=round(float(price), 2) if isinstance(price, (int, float)) else None,
         regular_price=round(float(old), 2) if isinstance(old, (int, float)) and old else None,
         unit_price=round(float(ref), 2) if isinstance(ref, (int, float)) and ref else None,
-        unit=base[0] if base else unit, size_text=size_text,
-        valid_from=units.to_day(validity.get("from")), valid_to=units.to_day(validity.get("to")),
-        requires_loyalty=loyalty, category=categories[0].get("name") if categories else None,
-        conditions=advertiser, url=f"https://www.marktguru.at/offers/{oid}",
-        image=f"https://cdn.marktguru.at/api/v1/offers/{oid}/images/default/0/small.webp", raw=raw,
+        unit=base[0] if base else unit,
+        size_text=size_text,
+        valid_from=units.to_day(validity.get("from")),
+        valid_to=units.to_day(validity.get("to")),
+        requires_loyalty=loyalty,
+        category=categories[0].get("name") if categories else None,
+        conditions=advertiser,
+        url=f"https://www.marktguru.at/offers/{oid}",
+        image=f"https://cdn.marktguru.at/api/v1/offers/{oid}/images/default/0/small.webp",
+        raw=raw,
     )
 
 
 class MarktguruOffers(OfferSource):
     name = "marktguru"
     chain = "*"
-    kind = "leaflets"   # offers printed in the leaflets, not from a chain's own API
+    kind = "leaflets"  # offers printed in the leaflets, not from a chain's own API
     endpoint = "api.marktguru.at/api/v1/offers/search"
     description = "Leaflet offers of all Austrian chains near your postcode, incl. ADEG, Nah&Frisch, Metro."
 
@@ -154,8 +273,9 @@ class MarktguruOffers(OfferSource):
             except SourceError as exc:
                 if exc.status in (401, 403):  # keys rotated: read them again once
                     api_key, client_key = await self.keys(ctx, refresh=True)
-                    data = await ctx.http.get_json(API, params=params,
-                                                   headers={"x-apikey": api_key, "x-clientkey": client_key})
+                    data = await ctx.http.get_json(
+                        API, params=params, headers={"x-apikey": api_key, "x-clientkey": client_key}
+                    )
                 else:
                     raise
             results = (data or {}).get("results") or []

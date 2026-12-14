@@ -51,13 +51,20 @@ def parse_card(card: dict) -> Optional[Product]:
     unit_price = _amount(prices.get("unitPrice"))
     unit = units.base_unit(card.get("unit"))
     return Product(
-        chain="gurkerl", id=str(pid), name=name.strip(), brand=card.get("brand") or None, price=price,
+        chain="gurkerl",
+        id=str(pid),
+        name=name.strip(),
+        brand=card.get("brand") or None,
+        price=price,
         regular_price=original if sale is not None and original and original > sale else None,
-        unit_price=unit_price, unit=unit[0] if unit else None, size_text=card.get("textualAmount"),
+        unit_price=unit_price,
+        unit=unit[0] if unit else None,
+        size_text=card.get("textualAmount"),
         quantity=units.parse_size(card.get("textualAmount"))[0],
-        on_promotion=sale is not None, promotion_to=units.to_day(prices.get("saleValidTill")),
-        url=f"{ORIGIN}/{pid}", image=_image(image.get("path") if isinstance(image, dict) else image
-                                             or card.get("imgPath")),
+        on_promotion=sale is not None,
+        promotion_to=units.to_day(prices.get("saleValidTill")),
+        url=f"{ORIGIN}/{pid}",
+        image=_image(image.get("path") if isinstance(image, dict) else image or card.get("imgPath")),
         raw=card,
     )
 
@@ -70,11 +77,18 @@ def parse_search_product(p: dict) -> Optional[Product]:
     sale = next((s for s in p.get("sales") or [] if s.get("active")), None)
     sale_price = _amount(sale.get("price")) if sale else None
     return Product(
-        chain="gurkerl", id=str(pid), name=name.strip(), brand=p.get("brand") or None,
+        chain="gurkerl",
+        id=str(pid),
+        name=name.strip(),
+        brand=p.get("brand") or None,
         price=sale_price if sale_price is not None else price,
         regular_price=_amount(sale.get("originalPrice")) if sale else None,
-        unit_price=_amount(p.get("pricePerUnit")), size_text=p.get("textualAmount"),
-        on_promotion=sale is not None, url=f"{ORIGIN}/{pid}", image=_image(p.get("imgPath")), raw=p,
+        unit_price=_amount(p.get("pricePerUnit")),
+        size_text=p.get("textualAmount"),
+        on_promotion=sale is not None,
+        url=f"{ORIGIN}/{pid}",
+        image=_image(p.get("imgPath")),
+        raw=p,
     )
 
 
@@ -89,9 +103,11 @@ class GurkerlOffers(OfferSource):
         ids: list[int] = []
         page = 0
         while True:
-            data = await ctx.http.get_json(f"{ORIGIN}/api/v1/categories/sales/products",
-                                           params={"page": page, "size": 100, "sort": "recommended",
-                                                   "filter": "", "excludeProductIds": ""}, headers=HEADERS)
+            data = await ctx.http.get_json(
+                f"{ORIGIN}/api/v1/categories/sales/products",
+                params={"page": page, "size": 100, "sort": "recommended", "filter": "", "excludeProductIds": ""},
+                headers=HEADERS,
+            )
             batch = (data or {}).get("productIds") or []
             new = [i for i in batch if i not in ids]
             ids += new
@@ -100,17 +116,30 @@ class GurkerlOffers(OfferSource):
                 break
         n = 0
         for start in range(0, len(ids), CARD_BATCH):
-            chunk = ids[start:start + CARD_BATCH]
+            chunk = ids[start : start + CARD_BATCH]
             params = [("products", str(i)) for i in chunk] + [("categoryType", "sales")]
             cards = await ctx.http.get_json(f"{ORIGIN}/api/v1/products/card", params=params, headers=HEADERS)
             for card in cards if isinstance(cards, list) else []:
                 prod = parse_card(card)
                 if not prod:
                     continue
-                yield Offer(source=self.name, chain="gurkerl", id=prod.id, title=prod.name, brand=prod.brand,
-                            price=prod.price, regular_price=prod.regular_price, unit_price=prod.unit_price,
-                            unit=prod.unit, size_text=prod.size_text, valid_to=prod.promotion_to,
-                            product_id=prod.id, url=prod.url, image=prod.image, raw=card)
+                yield Offer(
+                    source=self.name,
+                    chain="gurkerl",
+                    id=prod.id,
+                    title=prod.name,
+                    brand=prod.brand,
+                    price=prod.price,
+                    regular_price=prod.regular_price,
+                    unit_price=prod.unit_price,
+                    unit=prod.unit,
+                    size_text=prod.size_text,
+                    valid_to=prod.promotion_to,
+                    product_id=prod.id,
+                    url=prod.url,
+                    image=prod.image,
+                    raw=card,
+                )
                 n += 1
                 if ctx.limit and n >= ctx.limit:
                     return
@@ -118,14 +147,31 @@ class GurkerlOffers(OfferSource):
 
 class GurkerlSearch(CatalogSource):
     """Search only: Gurkerl has no listing that can be walked without knowing category ids."""
+
     name = "gurkerl"
     chain = "gurkerl"
     status = "experimental"
     endpoint = "www.gurkerl.at/services/frontend-service/search-metadata"
     description = "Gurkerl.at articles found by a sweep of everyday search terms."
 
-    SWEEP = ["milch", "käse", "brot", "fleisch", "obst", "gemüse", "nudeln", "kaffee", "bier", "wein",
-             "schokolade", "joghurt", "wurst", "tiefkühl", "getränke", "drogerie"]
+    SWEEP = [
+        "milch",
+        "käse",
+        "brot",
+        "fleisch",
+        "obst",
+        "gemüse",
+        "nudeln",
+        "kaffee",
+        "bier",
+        "wein",
+        "schokolade",
+        "joghurt",
+        "wurst",
+        "tiefkühl",
+        "getränke",
+        "drogerie",
+    ]
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
         n, seen, failures = 0, set(), 0
@@ -148,9 +194,17 @@ class GurkerlSearch(CatalogSource):
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
         data = await ctx.http.get_json(
-            f"{ORIGIN}/services/frontend-service/search-metadata", headers=HEADERS,
-            params={"search": query, "offset": 0, "limit": limit + 5, "companyId": 1,
-                    "filterData": json.dumps({"filters": []}), "canCorrect": "true"})
+            f"{ORIGIN}/services/frontend-service/search-metadata",
+            headers=HEADERS,
+            params={
+                "search": query,
+                "offset": 0,
+                "limit": limit + 5,
+                "companyId": 1,
+                "filterData": json.dumps({"filters": []}),
+                "canCorrect": "true",
+            },
+        )
         products = ((data or {}).get("data") or {}).get("productList") or []
         products = [p for p in products if not any(b.get("slug") == "promoted" for b in p.get("badge") or [])]
         return [p for raw in products if (p := parse_search_product(raw))][:limit]

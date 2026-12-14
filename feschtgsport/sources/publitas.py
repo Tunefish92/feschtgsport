@@ -67,20 +67,43 @@ def hotspot_offers(hotspots: list, *, source: str, chain: str, leaflet: Leaflet,
             key = ident or hashlib.sha1(f"{title}|{price}".encode()).hexdigest()[:12]
             description = units.clean_text(p.get("description"))
             unit_price, unit = units.parse_unit_price(description)
-            out.append(Offer(
-                source=source, chain=chain, id=f"{leaflet.id}:{key}", title=title, brand=brand,
-                description=description, price=price, regular_price=regular,
-                unit_price=unit_price, unit=unit,
-                valid_from=leaflet.valid_from, valid_to=leaflet.valid_to,
-                product_id=ident or None, leaflet_id=leaflet.id, region=leaflet.region,
-                url=p.get("webshopUrl") or p.get("url") or leaflet.url, image=_photo(p, base), raw=p,
-            ))
+            out.append(
+                Offer(
+                    source=source,
+                    chain=chain,
+                    id=f"{leaflet.id}:{key}",
+                    title=title,
+                    brand=brand,
+                    description=description,
+                    price=price,
+                    regular_price=regular,
+                    unit_price=unit_price,
+                    unit=unit,
+                    valid_from=leaflet.valid_from,
+                    valid_to=leaflet.valid_to,
+                    product_id=ident or None,
+                    leaflet_id=leaflet.id,
+                    region=leaflet.region,
+                    url=p.get("webshopUrl") or p.get("url") or leaflet.url,
+                    image=_photo(p, base),
+                    raw=p,
+                )
+            )
     return out
 
 
-async def read_publication(ctx: Context, base: str, *, source: str, chain: str, leaflet_id: str,
-                           title: str, valid_from: Optional[date], valid_to: Optional[date],
-                           region: Optional[str] = None) -> AsyncIterator[Leaflet | Offer]:
+async def read_publication(
+    ctx: Context,
+    base: str,
+    *,
+    source: str,
+    chain: str,
+    leaflet_id: str,
+    title: str,
+    valid_from: Optional[date],
+    valid_to: Optional[date],
+    region: Optional[str] = None,
+) -> AsyncIterator[Leaflet | Offer]:
     """The leaflet record, then every product hotspot in it. Nothing when the
     publication does not exist (yet)."""
     base = base.rstrip("/")
@@ -90,12 +113,20 @@ async def read_publication(ctx: Context, base: str, *, source: str, chain: str, 
     num_pages = data.get("numPages") or len(data.get("pages") or []) or 0
     config = data.get("config") or {}
     images = await pages.publitas_pages(ctx, base, num_pages)
-    leaflet = Leaflet(source=source, chain=chain, id=leaflet_id,
-                      title=config.get("publicationTitle") or data.get("title") or title,
-                      valid_from=valid_from, valid_to=valid_to, url=base,
-                      pdf_url=data.get("downloadPdfUrl") or config.get("downloadPdfUrl"),
-                      pages=num_pages or None, region=region, page_images=images or None,
-                      raw={k: data.get(k) for k in ("numPages", "title")})
+    leaflet = Leaflet(
+        source=source,
+        chain=chain,
+        id=leaflet_id,
+        title=config.get("publicationTitle") or data.get("title") or title,
+        valid_from=valid_from,
+        valid_to=valid_to,
+        url=base,
+        pdf_url=data.get("downloadPdfUrl") or config.get("downloadPdfUrl"),
+        pages=num_pages or None,
+        region=region,
+        page_images=images or None,
+        raw={k: data.get(k) for k in ("numPages", "title")},
+    )
     yield leaflet
 
     seen: set[str] = set()

@@ -17,8 +17,9 @@ import httpx
 log = logging.getLogger(__name__)
 
 # What the chains' shop APIs are built to answer: a mobile browser.
-USER_AGENT = ("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
-              "(KHTML, like Gecko) Chrome/142.0 Mobile Safari/537.36")
+USER_AGENT = (
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Mobile Safari/537.36"
+)
 BROWSER_HEADERS = {"user-agent": USER_AGENT, "accept-language": "de-AT,de;q=0.9,en;q=0.7"}
 
 RETRYABLE = {500, 502, 503, 504}
@@ -48,8 +49,9 @@ class Http:
     def __init__(self, transport: Optional[httpx.AsyncBaseTransport] = None, timeout: float = 30.0):
         http2 = transport is None and importlib.util.find_spec("h2") is not None
         self._mocked = transport is not None
-        self.client = httpx.AsyncClient(http2=http2, timeout=timeout, follow_redirects=True,
-                                        headers=BROWSER_HEADERS, transport=transport)
+        self.client = httpx.AsyncClient(
+            http2=http2, timeout=timeout, follow_redirects=True, headers=BROWSER_HEADERS, transport=transport
+        )
         self._curl = None
         self._locks: dict[str, asyncio.Lock] = {}
         self._last: dict[str, float] = {}
@@ -67,11 +69,23 @@ class Http:
         await self.close()
 
     # ------------------------------------------------------------------
-    async def get_json(self, url: str, *, params: Optional[dict] = None, headers: Optional[dict] = None,
-                       ok: tuple[int, ...] = (), impersonate: bool = False) -> Any:
+    async def get_json(
+        self,
+        url: str,
+        *,
+        params: Optional[dict] = None,
+        headers: Optional[dict] = None,
+        ok: tuple[int, ...] = (),
+        impersonate: bool = False,
+    ) -> Any:
         """GET and decode JSON. Statuses in `ok` come back as None ("nothing here")."""
-        text = await self.get_text(url, params=params, headers={"accept": "application/json", **(headers or {})},
-                                   ok=ok, impersonate=impersonate)
+        text = await self.get_text(
+            url,
+            params=params,
+            headers={"accept": "application/json", **(headers or {})},
+            ok=ok,
+            impersonate=impersonate,
+        )
         if text is None:
             return None
         try:
@@ -79,8 +93,15 @@ class Http:
         except ValueError as exc:
             raise SourceError(f"{_host(url)} answered with something that is not JSON") from exc
 
-    async def get_text(self, url: str, *, params: Optional[dict] = None, headers: Optional[dict] = None,
-                       ok: tuple[int, ...] = (), impersonate: bool = False) -> Optional[str]:
+    async def get_text(
+        self,
+        url: str,
+        *,
+        params: Optional[dict] = None,
+        headers: Optional[dict] = None,
+        ok: tuple[int, ...] = (),
+        impersonate: bool = False,
+    ) -> Optional[str]:
         host = _host(url)
         lock = self._locks.setdefault(host, asyncio.Lock())
         async with lock:  # one request at a time per host, with a gap
@@ -96,7 +117,7 @@ class Http:
                 if status in ok:
                     return None
                 if status == 429 or status in RETRYABLE:
-                    wait = retry_after if retry_after is not None else 2.0 * (2 ** attempt)
+                    wait = retry_after if retry_after is not None else 2.0 * (2**attempt)
                     if attempt == MAX_RETRIES or wait > MAX_WAIT:
                         raise SourceError(f"{host} answered HTTP {status}", status)
                     log.info("%s: HTTP %s, waiting %.0fs", host, status, wait)

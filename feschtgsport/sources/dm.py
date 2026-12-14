@@ -40,11 +40,12 @@ def parse_product(p: dict) -> Optional[Product]:
         quantity, q_unit = units.parse_size(size_text)
         name = p.get("title") or (tile.get("title") or {}).get("headline")
         image = ((tile.get("images") or [{}])[0] or {}).get("src") if tile.get("images") else None
-    else:     # the older shape
+    else:  # the older shape
         price = units.money((p.get("price") or {}).get("value"))
         previous = None
-        quantity, q_unit = units.normalize(p.get("netQuantityContent") or p.get("basePriceQuantity"),
-                                           p.get("contentUnit") or p.get("basePriceUnit"))
+        quantity, q_unit = units.normalize(
+            p.get("netQuantityContent") or p.get("basePriceQuantity"), p.get("contentUnit") or p.get("basePriceUnit")
+        )
         size_text = " ".join(str(x) for x in (p.get("netQuantityContent"), p.get("contentUnit")) if x) or None
         unit_price, unit = (units.unit_price_of(price, quantity, q_unit), q_unit) if quantity else (None, None)
         name = p.get("title") or p.get("name")
@@ -55,13 +56,22 @@ def parse_product(p: dict) -> Optional[Product]:
         return None
     brand = p.get("brandName")
     return Product(
-        chain="dm", id=str(gtin or dan), name=name.strip(), brand=brand, price=price,
+        chain="dm",
+        id=str(gtin or dan),
+        name=name.strip(),
+        brand=brand,
+        price=price,
         regular_price=previous if previous and previous > price else None,
-        unit_price=unit_price, unit=unit, quantity=quantity if q_unit == unit or not unit else None,
-        size_text=size_text, on_promotion=bool(previous and previous > price),
+        unit_price=unit_price,
+        unit=unit,
+        quantity=quantity if q_unit == unit or not unit else None,
+        size_text=size_text,
+        on_promotion=bool(previous and previous > price),
         gtin=str(gtin) if gtin else None,
         bio=True if brand == "dmBio" or name.startswith(("Bio ", "Bio-")) else None,
-        url=PRODUCT_URL.format(dan=dan) if dan else None, image=image, raw=p,
+        url=PRODUCT_URL.format(dan=dan) if dan else None,
+        image=image,
+        raw=p,
     )
 
 
@@ -76,8 +86,9 @@ class DmCatalog(CatalogSource):
         for category in TOP_CATEGORIES:
             page, read = 0, 0
             while True:
-                data = await ctx.http.get_json(SEARCH, params={"pageSize": PAGE, "currentPage": page,
-                                                               "allCategories.id": category}, ok=(400, 404))
+                data = await ctx.http.get_json(
+                    SEARCH, params={"pageSize": PAGE, "currentPage": page, "allCategories.id": category}, ok=(400, 404)
+                )
                 products = (data or {}).get("products") or []
                 total = (data or {}).get("count") or 0
                 for raw in products:
@@ -94,6 +105,5 @@ class DmCatalog(CatalogSource):
                     break
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
-        data = await ctx.http.get_json(SEARCH, params={"query": query, "pageSize": min(limit, PAGE),
-                                                       "currentPage": 0})
+        data = await ctx.http.get_json(SEARCH, params={"query": query, "pageSize": min(limit, PAGE), "currentPage": 0})
         return [p for raw in (data or {}).get("products") or [] if (p := parse_product(raw))][:limit]

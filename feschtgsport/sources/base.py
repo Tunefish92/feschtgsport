@@ -35,7 +35,7 @@ class Context:
 class Source:
     name: ClassVar[str]
     chain: ClassVar[str]
-    kind: ClassVar[str]          # "catalog" | "offers" | "leaflets"
+    kind: ClassVar[str]  # "catalog" | "offers" | "leaflets"
     status: ClassVar[str] = "stable"
     endpoint: ClassVar[str] = ""
     description: ClassVar[str] = ""

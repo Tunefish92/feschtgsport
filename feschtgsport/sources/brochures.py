@@ -32,7 +32,7 @@ def brochure_region(plz: str) -> str:
 
 
 def weeks_from_file(name: str) -> Optional[tuple[int, int]]:
-    """"T-G_KW49_50_2026_K-rnten_HR.pdf_1.jpg" -> (49, 50)."""
+    """ "T-G_KW49_50_2026_K-rnten_HR.pdf_1.jpg" -> (49, 50)."""
     m = re.search(r"KW(\d{1,2})(?:[_-](\d{1,2}))?", name, re.I)
     if not m:
         return None
@@ -69,11 +69,21 @@ class _Brochures(LeafletSource):
             seen.add(url)
             images = await pages.numbered_images(ctx, first) if first else []
             pdf = re.sub(r"_1\.(jpg|png|webp)$", "", first) if first and ".pdf_1." in first else None
-            yield Leaflet(source=self.name, chain=self.chain, id=f"{self.brand}-{region}-{year}-kw{week}",
-                          title=f"{self.label} Flugblatt KW {weeks[0]}–{weeks[1]}" if weeks[0] != weeks[1]
-                          else f"{self.label} Flugblatt KW {weeks[0]}",
-                          valid_from=starts, valid_to=ends, url=url, pdf_url=pdf, pages=len(images) or None,
-                          region=region, page_images=images or None)
+            yield Leaflet(
+                source=self.name,
+                chain=self.chain,
+                id=f"{self.brand}-{region}-{year}-kw{week}",
+                title=f"{self.label} Flugblatt KW {weeks[0]}–{weeks[1]}"
+                if weeks[0] != weeks[1]
+                else f"{self.label} Flugblatt KW {weeks[0]}",
+                valid_from=starts,
+                valid_to=ends,
+                url=url,
+                pdf_url=pdf,
+                pages=len(images) or None,
+                region=region,
+                page_images=images or None,
+            )
 
 
 class TundgLeaflets(_Brochures):

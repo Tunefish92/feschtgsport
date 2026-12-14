@@ -43,7 +43,7 @@ log = logging.getLogger(__name__)
 
 ORIGIN = "https://www.bipa.at"
 PAGE = 200
-OFFSET_CAP = 10_000   # Shopper Search answers at most this deep into one result list
+OFFSET_CAP = 10_000  # Shopper Search answers at most this deep into one result list
 EXPAND = "prices,promotions,images"
 
 
@@ -65,9 +65,13 @@ def find_config(html: str) -> Optional[dict]:
         api = ((config.get("app") or {}).get("commerceAPI")) or {}
         params = api.get("parameters") or {}
         if params.get("clientId") and params.get("organizationId"):
-            return {"clientId": params["clientId"], "organizationId": params["organizationId"],
-                    "shortCode": params.get("shortCode"), "siteId": params.get("siteId"),
-                    "proxyPath": api.get("proxyPath")}
+            return {
+                "clientId": params["clientId"],
+                "organizationId": params["organizationId"],
+                "shortCode": params.get("shortCode"),
+                "siteId": params.get("siteId"),
+                "proxyPath": api.get("proxyPath"),
+            }
     return None
 
 
@@ -83,8 +87,9 @@ def _hit_price(hit: dict) -> tuple[Optional[float], Optional[float], Optional[st
     promos = [p for p in hit.get("productPromotions") or [] if isinstance(p, dict)]
     promo_prices = [units.money(p.get("promotionalPrice")) for p in promos if p.get("promotionalPrice") is not None]
     promo_text = units.clean_text(next((p.get("calloutMsg") for p in promos if p.get("calloutMsg")), None))
-    lists = [units.money(r.get("maxPrice") or r.get("minPrice")) for r in hit.get("priceRanges") or []
-             if isinstance(r, dict)]
+    lists = [
+        units.money(r.get("maxPrice") or r.get("minPrice")) for r in hit.get("priceRanges") or [] if isinstance(r, dict)
+    ]
     regular = max([x for x in lists if x], default=None)
     if promo_prices and price is not None and min(promo_prices) < price:
         regular, price = price, min(promo_prices)
@@ -109,12 +114,22 @@ def parse_hit(hit: dict) -> Optional[Product]:
     quantity, q_unit = units.parse_size(size_text if isinstance(size_text, str) else name)
     image = (hit.get("image") or {}).get("link") or (hit.get("image") or {}).get("disBaseLink")
     return Product(
-        chain="bipa", id=str(pid), name=name, brand=brand if isinstance(brand, str) else None, price=price,
-        regular_price=regular, unit_price=units.unit_price_of(price, quantity, q_unit), unit=q_unit,
-        quantity=quantity, size_text=size_text if isinstance(size_text, str) else None,
-        on_promotion=regular is not None or bool(promo_text), promotion_text=promo_text,
+        chain="bipa",
+        id=str(pid),
+        name=name,
+        brand=brand if isinstance(brand, str) else None,
+        price=price,
+        regular_price=regular,
+        unit_price=units.unit_price_of(price, quantity, q_unit),
+        unit=q_unit,
+        quantity=quantity,
+        size_text=size_text if isinstance(size_text, str) else None,
+        on_promotion=regular is not None or bool(promo_text),
+        promotion_text=promo_text,
         gtin=hit.get("c_ean") or hit.get("c_gtin"),
-        url=f"{ORIGIN}/p/{_slug(name)}/{pid}", image=image, raw=hit,
+        url=f"{ORIGIN}/p/{_slug(name)}/{pid}",
+        image=image,
+        raw=hit,
     )
 
 
@@ -143,25 +158,56 @@ class Shop:
         verifier, challenge = pkce_pair()
         redirect = f"{ORIGIN}/callback"
         auth = f"{self.api}/shopper/auth/v1/organizations/{org}/oauth2"
-        r = await ctx.http.client.get(f"{auth}/authorize", follow_redirects=False, params={
-            "client_id": client, "redirect_uri": redirect, "response_type": "code", "hint": "guest",
-            "code_challenge": challenge, "code_challenge_method": "S256", "channel_id": c.get("siteId") or ""})
+        r = await ctx.http.client.get(
+            f"{auth}/authorize",
+            follow_redirects=False,
+            params={
+                "client_id": client,
+                "redirect_uri": redirect,
+                "response_type": "code",
+                "hint": "guest",
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "channel_id": c.get("siteId") or "",
+            },
+        )
         query = parse_qs(urlsplit(r.headers.get("location", "")).query)
         if r.status_code not in (302, 303) or "code" not in query:
             raise SourceError(f"bipa.at guest login refused (HTTP {r.status_code})", r.status_code)
-        r = await ctx.http.client.post(f"{auth}/token", data={
-            "grant_type": "authorization_code_pkce", "code": query["code"][0], "usid": query.get("usid", [""])[0],
-            "code_verifier": verifier, "client_id": client, "channel_id": c.get("siteId") or "",
-            "redirect_uri": redirect})
+        r = await ctx.http.client.post(
+            f"{auth}/token",
+            data={
+                "grant_type": "authorization_code_pkce",
+                "code": query["code"][0],
+                "usid": query.get("usid", [""])[0],
+                "code_verifier": verifier,
+                "client_id": client,
+                "channel_id": c.get("siteId") or "",
+                "redirect_uri": redirect,
+            },
+        )
         if r.status_code != 200:
             raise SourceError(f"bipa.at token refused (HTTP {r.status_code})", r.status_code)
         self.token = r.json()["access_token"]
 
-    async def search(self, ctx: Context, *, refine: Optional[str] = None, q: Optional[str] = None,
-                     offset: int = 0, limit: int = PAGE, expand: str = EXPAND) -> dict:
+    async def search(
+        self,
+        ctx: Context,
+        *,
+        refine: Optional[str] = None,
+        q: Optional[str] = None,
+        offset: int = 0,
+        limit: int = PAGE,
+        expand: str = EXPAND,
+    ) -> dict:
         c = self.config or {}
-        params: dict[str, Any] = {"siteId": c.get("siteId"), "limit": limit, "offset": offset,
-                                  "locale": "de-AT", "currency": "EUR"}
+        params: dict[str, Any] = {
+            "siteId": c.get("siteId"),
+            "limit": limit,
+            "offset": offset,
+            "locale": "de-AT",
+            "currency": "EUR",
+        }
         if refine:
             params["refine"] = refine
         if q:
@@ -171,8 +217,9 @@ class Shop:
         url = f"{self.api}/search/shopper-search/v1/organizations/{c['organizationId']}/product-search"
         for attempt in range(2):
             try:
-                return await ctx.http.get_json(url, params=params,
-                                               headers={"authorization": f"Bearer {self.token}"}) or {}
+                return (
+                    await ctx.http.get_json(url, params=params, headers={"authorization": f"Bearer {self.token}"}) or {}
+                )
             except SourceError as exc:
                 if exc.status == 401 and attempt == 0:  # the guest token lasts 30 minutes
                     await self.login(ctx)
@@ -219,10 +266,22 @@ class BipaCatalog(CatalogSource):
                     seen.add(prod.id)
                     yield prod
                     if prod.on_promotion:
-                        yield Offer(source=self.name, chain="bipa", id=prod.id, title=prod.name, brand=prod.brand,
-                                    price=prod.price, regular_price=prod.regular_price, unit_price=prod.unit_price,
-                                    unit=prod.unit, size_text=prod.size_text, conditions=prod.promotion_text,
-                                    product_id=prod.id, url=prod.url, image=prod.image)
+                        yield Offer(
+                            source=self.name,
+                            chain="bipa",
+                            id=prod.id,
+                            title=prod.name,
+                            brand=prod.brand,
+                            price=prod.price,
+                            regular_price=prod.regular_price,
+                            unit_price=prod.unit_price,
+                            unit=prod.unit,
+                            size_text=prod.size_text,
+                            conditions=prod.promotion_text,
+                            product_id=prod.id,
+                            url=prod.url,
+                            image=prod.image,
+                        )
                     n += 1
                     if ctx.limit and n >= ctx.limit:
                         return
