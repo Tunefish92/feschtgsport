@@ -50,3 +50,8 @@ def test_provinces():
     assert province_slug("6850") == "vorarlberg"
     assert province_slug("3100") == "niederoesterreich"
     assert province_name("9020") == "Kärnten"
+
+
+def test_size_of_single_pieces():
+    assert units.parse_size("per Stück") == (1.0, "stk")
+    assert units.parse_size("pro kg") == (1.0, "kg")

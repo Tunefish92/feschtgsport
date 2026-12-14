@@ -32,8 +32,9 @@ def brochure_region(plz: str) -> str:
 
 
 def weeks_from_file(name: str) -> Optional[tuple[int, int]]:
-    """ "T-G_KW49_50_2026_K-rnten_HR.pdf_1.jpg" -> (49, 50)."""
-    m = re.search(r"KW(\d{1,2})(?:[_-](\d{1,2}))?", name, re.I)
+    """The first and last week in a file name: "T-G_KW49_50_2026_K-rnten_HR.pdf_1.jpg" -> (49, 50),
+    "FB_KW50_2026_Tirol.pdf_1.jpg" -> (50, 50); the year after the week is not a second week."""
+    m = re.search(r"KW(\d{1,2})(?!\d)(?:[_-](\d{1,2})(?!\d))?", name, re.I)
     if not m:
         return None
     return int(m[1]), int(m[2] or m[1])

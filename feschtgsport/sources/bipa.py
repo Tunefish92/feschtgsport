@@ -82,20 +82,33 @@ def pkce_pair() -> tuple[str, str]:
 
 
 def _hit_price(hit: dict) -> tuple[Optional[float], Optional[float], Optional[str]]:
-    """(price, regular price, promotion text) of a search hit."""
+    """(price, regular price, promotion text) of a search hit. BIPA's own fields
+    (`c_insteadPrice`) come first, Salesforce's generic promotion fields are the fallback."""
     price = units.money(hit.get("price"))
-    promos = [p for p in hit.get("productPromotions") or [] if isinstance(p, dict)]
-    promo_prices = [units.money(p.get("promotionalPrice")) for p in promos if p.get("promotionalPrice") is not None]
-    promo_text = units.clean_text(next((p.get("calloutMsg") for p in promos if p.get("calloutMsg")), None))
-    lists = [
-        units.money(r.get("maxPrice") or r.get("minPrice")) for r in hit.get("priceRanges") or [] if isinstance(r, dict)
-    ]
-    regular = max([x for x in lists if x], default=None)
-    if promo_prices and price is not None and min(promo_prices) < price:
-        regular, price = price, min(promo_prices)
-    if regular is not None and price is not None and regular <= price:
-        regular = None
-    return price, regular, promo_text
+    if price is None:
+        return None, None, None
+    promotions = [promotion for promotion in hit.get("productPromotions") or [] if isinstance(promotion, dict)]
+    callouts = [promotion["calloutMsg"] for promotion in promotions if promotion.get("calloutMsg")]
+    badges = [badge for badge in hit.get("c_effectivePriceBadges") or [] if isinstance(badge, str)]
+    promo_text = units.clean_text(", ".join(callouts or badges))
+
+    ranges = [entry for entry in hit.get("priceRanges") or [] if isinstance(entry, dict)]
+    candidates = [units.money(hit.get("c_insteadPrice"))]
+    candidates += [units.money(entry.get("maxPrice") or entry.get("minPrice")) for entry in ranges]
+    regular = max((candidate for candidate in candidates if candidate), default=None)
+    reduced = [units.money(p["promotionalPrice"]) for p in promotions if p.get("promotionalPrice") is not None]
+    lowest = min((value for value in reduced if value is not None), default=None)
+    if lowest is not None and lowest < price:
+        regular, price = price, lowest
+    return price, regular if regular and regular > price else None, promo_text
+
+
+def _base_price(text: Any) -> tuple[Optional[float], Optional[str]]:
+    """BIPA's base price, "100 ml 2,19" -> (21.9, "l")."""
+    match = (
+        re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(\S+)\s+(\d+(?:[.,]\d+)?)", text.strip()) if isinstance(text, str) else None
+    )
+    return units.per_base(units.money(match[3]), match[1], match[2]) if match else (None, None)
 
 
 def _slug(text: str) -> str:
@@ -110,8 +123,12 @@ def parse_hit(hit: dict) -> Optional[Product]:
     if not pid or not name or price is None:
         return None
     brand = hit.get("brand") or hit.get("c_brand")
-    size_text = hit.get("c_contentSize") or hit.get("c_content") or hit.get("c_packagingSize")
-    quantity, q_unit = units.parse_size(size_text if isinstance(size_text, str) else name)
+    size_text = units.clean_text(hit.get("c_inhalt"))
+    quantity, size_unit = units.parse_size(size_text or name)
+    unit_price, unit = _base_price(hit.get("c_basePrice"))
+    if unit_price is None:
+        unit_price, unit = units.unit_price_of(price, quantity, size_unit), size_unit
+    category = hit.get("c_category")
     image = (hit.get("image") or {}).get("link") or (hit.get("image") or {}).get("disBaseLink")
     return Product(
         chain="bipa",
@@ -120,13 +137,13 @@ def parse_hit(hit: dict) -> Optional[Product]:
         brand=brand if isinstance(brand, str) else None,
         price=price,
         regular_price=regular,
-        unit_price=units.unit_price_of(price, quantity, q_unit),
-        unit=q_unit,
-        quantity=quantity,
-        size_text=size_text if isinstance(size_text, str) else None,
+        unit_price=unit_price,
+        unit=unit,
+        quantity=quantity if size_unit == unit else None,
+        size_text=size_text,
         on_promotion=regular is not None or bool(promo_text),
         promotion_text=promo_text,
-        gtin=hit.get("c_ean") or hit.get("c_gtin"),
+        category=category.replace("-", " / ") if isinstance(category, str) and category else None,
         url=f"{ORIGIN}/p/{_slug(name)}/{pid}",
         image=image,
         raw=hit,
@@ -266,22 +283,7 @@ class BipaCatalog(CatalogSource):
                     seen.add(prod.id)
                     yield prod
                     if prod.on_promotion:
-                        yield Offer(
-                            source=self.name,
-                            chain="bipa",
-                            id=prod.id,
-                            title=prod.name,
-                            brand=prod.brand,
-                            price=prod.price,
-                            regular_price=prod.regular_price,
-                            unit_price=prod.unit_price,
-                            unit=prod.unit,
-                            size_text=prod.size_text,
-                            conditions=prod.promotion_text,
-                            product_id=prod.id,
-                            url=prod.url,
-                            image=prod.image,
-                        )
+                        yield Offer.from_product(prod, self.name)
                     n += 1
                     if ctx.limit and n >= ctx.limit:
                         return

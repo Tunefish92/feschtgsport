@@ -106,7 +106,7 @@ async def test_hofer_leaflet_reads_publitas_hotspots(router, ctx):
             ]
         },
     )  # an old one
-    router.on(f"katalog.hofer.at/flipbook_kw{week}_{yy}_0/data.json", {"numPages": 3})
+    router.on(f"katalog.hofer.at/flipbook_kw{week}_{yy}_0/data.json", {"numPages": 3, "title": "flipbook_kw51"})
     router.on(
         f"katalog.hofer.at/flipbook_kw{week}_{yy}_0/page/1/hotspots_data.json", hotspots(("Butter", "1.99", "A1"))
     )
@@ -118,6 +118,7 @@ async def test_hofer_leaflet_reads_publitas_hotspots(router, ctx):
     leaflets = [r for r in got if isinstance(r, Leaflet)]
     offers = [r for r in got if isinstance(r, Offer)]
     assert len(leaflets) == 1 and leaflets[0].valid_from == date.fromisocalendar(year, week, 1)
+    assert leaflets[0].title == f"HOFER Flugblatt KW {week}"
     assert [o.title for o in offers] == ["Butter", "Kekse"]
     assert (offers[0].price, offers[0].regular_price, offers[0].unit_price) == (1.99, 2.99, 3.98)
     assert offers[1].price == 2.99 and offers[1].regular_price is None
@@ -176,3 +177,21 @@ async def test_billa_plus_is_a_chain_of_its_own(router, ctx):
     )
     got = await collect_all(billa.BillaPlusLeaflets().fetch(ctx))
     assert got and all(l.chain == "billa-plus" and "billa_plus_fb_kw" in l.id for l in got)
+
+
+async def test_leaflet_without_products_is_not_asked_for_every_page(router, ctx):
+    router.on("view.publitas.com/x/1/data.json", {"numPages": 49})
+    router.on("view.publitas.com/x/1/page", [{"type": "externalLink", "url": "https://x"}])
+    records = publitas.read_publication(
+        ctx,
+        "https://view.publitas.com/x/1",
+        source="s",
+        chain="c",
+        leaflet_id="1",
+        title="T",
+        valid_from=None,
+        valid_to=None,
+    )
+    assert len(await collect_all(records)) == 1
+    asked = [call for call in router.calls if call.url.path.endswith("hotspots_data.json")]
+    assert len(asked) == publitas.EMPTY_SPREADS

@@ -9,6 +9,7 @@ import importlib.util
 import json
 import logging
 import time
+from contextvars import ContextVar
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
@@ -27,14 +28,18 @@ MAX_RETRIES = 3
 MAX_WAIT = 120.0  # longest Retry-After we sit out; collecting is not interactive
 
 # Minimum seconds between two requests to one host. dm's search allows about
-# two calls in a row, SPAR locks out bursts; the rest get a short gap.
+# seven calls a minute, SPAR locks out bursts; the rest get a short gap.
 HOST_GAP = {
-    "product-search.services.dmtech.com": 1.6,
+    "product-search.services.dmtech.com": 10.0,
     "api-scp.spar-ics.com": 0.6,
     "search-spar.spar-ics.com": 0.6,
     "api.marktguru.at": 0.4,
 }
 DEFAULT_GAP = 0.15
+
+# How many requests the current source has sent. Sources share one client and
+# run side by side, so the client's own total can't tell them apart.
+source_requests: ContextVar[Optional[list[int]]] = ContextVar("source_requests", default=None)
 
 
 class SourceError(Exception):
@@ -117,7 +122,8 @@ class Http:
                 if status in ok:
                     return None
                 if status == 429 or status in RETRYABLE:
-                    wait = retry_after if retry_after is not None else 2.0 * (2**attempt)
+                    # without a Retry-After, a host with a long gap also needs longer to forgive
+                    wait = max(2.0 * (2**attempt), 3 * HOST_GAP.get(host, 0)) if retry_after is None else retry_after
                     if attempt == MAX_RETRIES or wait > MAX_WAIT:
                         raise SourceError(f"{host} answered HTTP {status}", status)
                     log.info("%s: HTTP %s, waiting %.0fs", host, status, wait)
@@ -154,6 +160,9 @@ class Http:
             await asyncio.sleep(wait)
         self._last[host] = time.monotonic()
         self.requests += 1
+        counter = source_requests.get()
+        if counter is not None:
+            counter[0] += 1
 
     async def _send(self, url, params, headers, impersonate) -> tuple[int, str, Optional[float]]:
         if impersonate and not self._mocked:

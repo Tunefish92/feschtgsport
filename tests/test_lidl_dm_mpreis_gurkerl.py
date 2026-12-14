@@ -1,3 +1,6 @@
+import pytest
+
+from feschtgsport.http import SourceError
 from feschtgsport.sources import dm, gurkerl, lidl, mpreis
 from tests.conftest import collect_all
 
@@ -168,27 +171,84 @@ async def test_dm_walks_categories(router, ctx, monkeypatch):
     assert [p.id for p in got] == ["1", "2", "3"]
 
 
-async def test_mpreis_discovers_keys_and_browses(router, ctx):
-    router.on("www.mpreis.at/shop", '<script src="/assets/app.js"></script>')
-    router.on(
-        "www.mpreis.at/assets/app.js",
-        'x={appId:"ABCDEFGH12",apiKey:"0123456789abcdef0123456789abcdef"};i="prod_mpreis_9999"',
-    )
-    hit = {
-        "code": "123",
-        "name": ["Tiroler Milch"],
-        "prices": [
-            {"presentationPrice": {"effectiveAmount": 1.39, "measurementUnit": {"quantity": 1, "unitCode": "LTR"}}}
-        ],
-        "mixins": {"productCustomAttributes": {"packagingUnit": "1 l"}, "mpreisAttributes": {"properties": ["BIO"]}},
+def mpreis_hit(code="710877", market_price=None, **extra):
+    site_price = market_price or {
+        "base": 14.6,
+        "effective": 2.19,
+        "original": 2.99,
+        "promotionType": "In der Menge billiger",
+        "wholesale": {"minQuantity": 2},
     }
+    return {
+        "document": {
+            "code": code,
+            "name": "Studentenfutter Delicate",
+            "categories": ["Nüsse", "Snacks", "ProductRoot"],
+            "image": "https://img/710877.jpg",
+            "mixins": {
+                "markantAttributes": {"data": {"gtin": "04260344221493", "description": {"brandName": "Ültje"}}},
+                "mpreisAttributes": {"properties": ["BIO"]},
+                "productCustomAttributes": {"packagingUnit": "150g"},
+            },
+            "prices": {"base": {"unit": {"code": "kg", "quantity": 1}}},
+            "product_store_data": [{"sitePrice": site_price}],
+            **extra,
+        }
+    }
+
+
+async def test_mpreis_reads_prices_of_the_shops_market(router, ctx):
+    without_price = mpreis_hit("2", product_store_data=[])
     router.on(
-        "abcdefgh12-dsn.algolia.net/1/indexes/prod_mpreis_9999/browse",
-        lambda r: {"hits": [hit], "cursor": "c2"} if "cursor" not in r.url.params else {"hits": [hit]},
+        "data-hub.mpreis.at/typesense-proxy",
+        lambda r: {
+            "found": 3,
+            "hits": [mpreis_hit(), without_price] if r.url.params["page"] == "1" else [mpreis_hit("3")],
+        },
     )
-    got = await collect_all(mpreis.MpreisCatalog().fetch(ctx))
-    assert len(got) == 2 and (got[0].price, got[0].unit_price, got[0].unit, got[0].bio) == (1.39, 1.39, "l", True)
-    assert router.sent("abcdefgh12-dsn.algolia.net")[0].headers["x-algolia-api-key"].startswith("0123")
+    product, offer, *_ = got = await collect_all(mpreis.MpreisCatalog().fetch(ctx))
+    assert len(got) == 4 and len(router.calls) == 2
+    assert (product.price, product.regular_price, product.unit_price, product.unit) == (2.19, 2.99, 14.6, "kg")
+    assert (product.quantity, product.brand, product.bio, product.category) == (0.15, "Ültje", True, "Snacks / Nüsse")
+    assert (offer.source, offer.conditions) == ("mpreis", "In der Menge billiger, ab 2 Stück")
+    assert "8450" in router.params("data-hub.mpreis.at")[0]["filter_by"]
+
+
+async def test_mpreis_regular_price_is_no_offer(router, ctx):
+    plain = {"base": 0.04, "effective": 1.69, "original": 1.69, "promotionType": ""}
+    router.on("data-hub.mpreis.at", {"found": 1, "hits": [mpreis_hit(market_price=plain)]})
+    (product,) = await collect_all(mpreis.MpreisCatalog().fetch(ctx))
+    assert product.on_promotion is False and product.regular_price is None
+
+
+def test_dm_image_and_size_without_a_base_price():
+    p = dm.parse_product(
+        {
+            "dan": 1,
+            "gtin": 2,
+            "title": "Profifeile sortiert, 2 St",
+            "tileData": {
+                "price": {"price": {"current": {"value": "2,25 €"}}},
+                "images": [{"tileSrc": "https://products.dm-static.com/a"}],
+            },
+        }
+    )
+    assert (p.size_text, p.quantity, p.unit_price, p.unit) == ("2 St", 2.0, 1.12, "stk")
+    assert p.image == "https://products.dm-static.com/a"
+
+
+async def test_dm_goes_on_with_the_next_category_after_an_error(router, ctx):
+    article = {"dan": 1, "gtin": 2, "title": "Seife, 1 St", "price": {"value": 1.0}}
+
+    def answer(request):
+        return 429 if request.url.params["allCategories.id"] == "010000" else {"count": 1, "products": [article]}
+
+    router.on("product-search.services.dmtech.com", answer)
+    got = []
+    with pytest.raises(SourceError, match="429"):  # the run still shows that something is missing
+        async for product in dm.DmCatalog().fetch(ctx):
+            got.append(product.id)
+    assert got == ["2"]
 
 
 async def test_gurkerl_sale_cards(router, ctx):
@@ -220,10 +280,6 @@ async def test_gurkerl_sale_cards(router, ctx):
 
 
 async def test_sweep_stops_when_the_api_is_down(router, ctx):
-    import pytest
-
-    from feschtgsport.http import SourceError
-
     router.on("www.lidl.at/q/api/search", 403)
     with pytest.raises(SourceError):
         await collect_all(lidl.LidlCatalog().fetch(ctx))

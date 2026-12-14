@@ -1,144 +1,142 @@
 """MPREIS (Tyrol, Salzburg, Carinthia, Upper Austria).
 
-The mpreis.at shop searches through Algolia with a search-only key that is
-part of its web page:
-  GET https://{APP}-dsn.algolia.net/1/indexes/{index}/browse[?cursor=...]
-      X-Algolia-Application-Id / X-Algolia-API-Key
-The key last seen in public code (2024) is kept as a fallback; on every run
-the shop page and its scripts are scanned for the current one first.
-Override with FESCHTGSPORT_MPREIS_APP, FESCHTGSPORT_MPREIS_KEY, FESCHTGSPORT_MPREIS_INDEX.
+The shop at mpreis.at searches through Typesense behind its own proxy, which
+answers without a key:
+  GET data-hub.mpreis.at/typesense-proxy/collections/products/documents/search
+      ?q=*&query_by=name&per_page=250&page=1
+      &filter_by=$product_store_data(storeId:=`8450`)
+      &include_fields=...,$product_store_data(sitePrice,strategy:nest_array)
+Prices belong to a market; 8450 is the one the shop uses for visitors who have
+not picked theirs. `sitePrice` holds `effective`, `original`, `promotionType`
+and, for multi-buys, `wholesale.minQuantity`.
 
-Reference: badlogic/heissepreise (stores/mpreis.js; stopped updating 06/2024).
+Until 2024 the shop used Algolia (badlogic/heissepreise, stores/mpreis.js);
+the article numbers are the same.
 """
 
 from __future__ import annotations
 
-import logging
-import os
-import re
-from typing import AsyncIterator, Optional
+from typing import Any, AsyncIterator, Optional
 
 from feschtgsport import units
-from feschtgsport.http import SourceError
-from feschtgsport.models import Product
+from feschtgsport.models import Offer, Product
 from feschtgsport.sources.base import CatalogSource, Context
 
-log = logging.getLogger(__name__)
-
-KNOWN = ("UZXORS8TL2", "6d27574257fd3a92542ff880585333f1", "prod_mpreis_8450")
-SHOP = "https://www.mpreis.at/shop"
-
-_APP = re.compile(r"""(?:appId|applicationId|ALGOLIA_APP(?:_ID)?)["']?\s*[:=]\s*["']([A-Z0-9]{10})["']""")
-_KEY = re.compile(r"""(?:apiKey|searchKey|ALGOLIA_(?:SEARCH_)?KEY)["']?\s*[:=]\s*["']([a-f0-9]{32})["']""")
-_INDEX = re.compile(r"prod_mpreis_\d+")
-_SCRIPT = re.compile(r"""<script[^>]+src=["']([^"']+\.js[^"']*)["']""")
+SEARCH = "https://data-hub.mpreis.at/typesense-proxy/collections/products/documents/search"
+MARKET = "8450"
+PAGE = 250  # Typesense's own upper limit
+MAX_PAGES = 200
+FIELDS = "code,name,description,categories,image,mixins,prices,$product_store_data(sitePrice,strategy:nest_array)"
 
 
-async def discover_keys(ctx: Context) -> tuple[str, str, str]:
-    env = (
-        os.environ.get("FESCHTGSPORT_MPREIS_APP"),
-        os.environ.get("FESCHTGSPORT_MPREIS_KEY"),
-        os.environ.get("FESCHTGSPORT_MPREIS_INDEX"),
-    )
-    if all(env):
-        return env  # type: ignore[return-value]
-    try:
-        html = await ctx.http.get_text(SHOP, headers={"accept": "text/html"}) or ""
-        texts = [html]
-        for src in _SCRIPT.findall(html)[:25]:
-            url = (
-                src if src.startswith("http") else "https://www.mpreis.at" + ("" if src.startswith("/") else "/") + src
-            )
-            try:
-                texts.append(await ctx.http.get_text(url) or "")
-            except SourceError:
-                continue
-        blob = "\n".join(texts)
-        app, key, index = _APP.search(blob), _KEY.search(blob), _INDEX.search(blob)
-        if app and key:
-            return app[1], key[1], index[0] if index else KNOWN[2]
-    except SourceError as exc:
-        log.info("mpreis: shop page unreadable (%s)", exc)
-    return KNOWN
+def _dig(record: Any, *path: str) -> Any:
+    """Follows keys into nested objects; None as soon as one is missing."""
+    for key in path:
+        if not isinstance(record, dict):
+            return None
+        record = record.get(key)
+    return record
 
 
-def parse_hit(item: dict) -> Optional[Product]:
-    prices = item.get("prices") or []
-    if not prices or not item.get("code"):
+def _promotion_text(site_price: dict) -> Optional[str]:
+    """The promotion in words, "In der Menge billiger, ab 2 Stück"."""
+    minimum = units.number(_dig(site_price, "wholesale", "minQuantity"))
+    parts = [units.clean_text(site_price.get("promotionType")), f"ab {minimum:g} Stück" if minimum else None]
+    return ", ".join(part for part in parts if part) or None
+
+
+def parse_document(document: dict) -> Optional[Product]:
+    """One search document as a product; None when the market has no price for it."""
+    code = document.get("code") or document.get("id")
+    stores = document.get("product_store_data") or []
+    site_price = _dig(stores[0], "sitePrice") if stores else None
+    price = units.money(_dig(site_price, "effective"))
+    if not code or price is None:
         return None
-    first = prices[0] or {}
-    presentation = first.get("presentationPrice") or {}
-    attrs = ((item.get("mixins") or {}).get("productCustomAttributes")) or {}
-    weighed = str(attrs.get("packagingDescription") or "").startswith("Gewichtsware")
-    price = units.money(first.get("effectiveAmount") if weighed else presentation.get("effectiveAmount"))
-    if price is None:
-        price = units.money(first.get("effectiveAmount"))
-    if price is None:
-        return None
-    regular = units.money(
-        presentation.get("regularAmount") or first.get("regularAmount") or presentation.get("originalAmount")
+
+    original = units.money(site_price.get("original"))
+    regular = original if original and original > price else None
+    promotion_text = _promotion_text(site_price)
+    size_text = _dig(document, "mixins", "productCustomAttributes", "packagingUnit")
+    quantity, size_unit = units.parse_size(size_text)
+    unit_price, unit = units.per_base(
+        units.number(site_price.get("base")),
+        _dig(document, "prices", "base", "unit", "quantity") or 1,
+        _dig(document, "prices", "base", "unit", "code"),
     )
-    measure = presentation.get("measurementUnit") or {}
-    code = str(measure.get("unitCode") or "").lower()
-    unit_map = {"grm": "g", "kgm": "kg", "ltr": "l", "mlt": "ml", "h87": "stk", "xro": "stk", "pkg": "stk"}
-    quantity, q_unit = units.normalize(measure.get("quantity"), unit_map.get(code, code))
-    if not quantity:
-        quantity, q_unit = units.parse_size(attrs.get("packagingUnit"))
-    name = item.get("name")
-    name = name[0] if isinstance(name, list) and name else name
-    props = ((item.get("mixins") or {}).get("mpreisAttributes") or {}).get("properties") or []
-    image = (item.get("image") or {}).get("url") if isinstance(item.get("image"), dict) else item.get("image")
+    if unit_price is None:
+        unit_price, unit = units.unit_price_of(price, quantity, size_unit), size_unit
+
+    properties = _dig(document, "mixins", "mpreisAttributes", "properties") or []
+    categories = [name for name in document.get("categories") or [] if name != "ProductRoot"]
     return Product(
         chain="mpreis",
-        id=str(item["code"]),
-        name=str(name or item["code"]).strip(),
+        id=str(code),
+        name=str(document.get("name") or code).strip(),
+        brand=units.clean_text(_dig(document, "mixins", "markantAttributes", "data", "description", "brandName")),
         price=price,
-        brand=item.get("brand") if isinstance(item.get("brand"), str) else None,
-        regular_price=regular if regular and regular > price else None,
-        unit_price=units.unit_price_of(price, quantity, q_unit),
-        unit=q_unit,
-        quantity=quantity,
-        size_text=attrs.get("packagingUnit"),
-        on_promotion=bool(regular and regular > price),
-        gtin=str(item["ean"]) if item.get("ean") else None,
-        bio="BIO" in props or None,
-        url=f"https://www.mpreis.at/shop/p/{item['code']}",
-        image=image if isinstance(image, str) else None,
-        raw=item,
+        regular_price=regular,
+        unit_price=unit_price,
+        unit=unit,
+        quantity=quantity if size_unit == unit or not unit else None,
+        size_text=size_text,
+        on_promotion=regular is not None or promotion_text is not None,
+        promotion_text=promotion_text,
+        gtin=_dig(document, "mixins", "markantAttributes", "data", "gtin"),
+        category=" / ".join(reversed(categories)) or None,
+        bio="BIO" in properties or None,
+        url=f"https://www.mpreis.at/shop/p/{code}",
+        image=document.get("image"),
+        raw=document,
     )
+
+
+async def _search(ctx: Context, query: str, page: int, per_page: int) -> tuple[list[dict], int]:
+    """One result page: its documents and how many articles match in total."""
+    data = await ctx.http.get_json(
+        SEARCH,
+        params={
+            "q": query,
+            "query_by": "name",
+            "filter_by": f"$product_store_data(storeId:=`{MARKET}`)",
+            "include_fields": FIELDS,
+            "per_page": per_page,
+            "page": page,
+            "enable_curations": "false",
+        },
+    )
+    hits = (data or {}).get("hits") or []
+    return [hit["document"] for hit in hits if hit.get("document")], (data or {}).get("found") or 0
 
 
 class MpreisCatalog(CatalogSource):
+    """The MPREIS online assortment; reduced articles come out as offers as well."""
+
     name = "mpreis"
     chain = "mpreis"
-    status = "experimental"
-    endpoint = "{app}-dsn.algolia.net/1/indexes/prod_mpreis_*/browse"
-    description = "MPREIS online assortment, read from the shop's Algolia index."
+    endpoint = "data-hub.mpreis.at/typesense-proxy"
+    description = "MPREIS online assortment with today's prices (about 13,000 articles); promotions as offers too."
 
-    async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
-        app, key, index = await discover_keys(ctx)
-        url = f"https://{app.lower()}-dsn.algolia.net/1/indexes/{index}/browse"
-        headers = {"x-algolia-application-id": app, "x-algolia-api-key": key}
-        cursor, n, used = None, 0, set()
-        while True:
-            data = await ctx.http.get_json(url, params={"cursor": cursor} if cursor else None, headers=headers)
-            for hit in (data or {}).get("hits") or []:
-                prod = parse_hit(hit)
-                if prod:
-                    yield prod
-                    n += 1
-                    if ctx.limit and n >= ctx.limit:
-                        return
-            cursor = (data or {}).get("cursor")
-            if not cursor or cursor in used:
+    async def fetch(self, ctx: Context) -> AsyncIterator[Product | Offer]:
+        """Reads the whole assortment, 250 articles per request."""
+        count, read = 0, 0
+        for page in range(1, MAX_PAGES + 1):
+            documents, found = await _search(ctx, "*", page, PAGE)
+            for document in documents:
+                product = parse_document(document)
+                if not product:
+                    continue
+                yield product
+                if product.on_promotion:
+                    yield Offer.from_product(product, self.name)
+                count += 1
+                if ctx.limit and count >= ctx.limit:
+                    return
+            read += len(documents)
+            if not documents or read >= found:
                 return
-            used.add(cursor)
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
-        app, key, index = await discover_keys(ctx)
-        data = await ctx.http.get_json(
-            f"https://{app.lower()}-dsn.algolia.net/1/indexes/{index}",
-            params={"query": query, "hitsPerPage": limit},
-            headers={"x-algolia-application-id": app, "x-algolia-api-key": key},
-        )
-        return [p for h in (data or {}).get("hits") or [] if (p := parse_hit(h))]
+        """Articles whose name matches the query."""
+        documents, _ = await _search(ctx, query, 1, min(limit, PAGE))
+        return [product for document in documents if (product := parse_document(document))]

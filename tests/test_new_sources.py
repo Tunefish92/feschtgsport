@@ -68,6 +68,8 @@ async def test_old_lidl_leaflets_are_skipped(router, ctx):
 # ---------------------------------------------------------------- T&G / MPREIS
 def test_brochure_dates_and_region():
     assert brochures.weeks_from_file("T-G_KW49_50_2026_K-rnten_HR.pdf_1.jpg") == (49, 50)
+    assert brochures.weeks_from_file("FB_KW50_2026_Tirol.pdf_1.jpg") == (50, 50)  # 2026 is the year, not week 20
+    assert brochures.validity(2026, 50, 50) == (date(2026, 12, 10), date(2026, 12, 16))
     assert brochures.validity(2026, 49, 50) == (date(2026, 12, 3), date(2026, 12, 16))
     assert brochures.validity(2026, 53, 1)[1] == date(2027, 1, 13)
     assert brochures.brochure_region("9020") == "kaernten"
@@ -248,3 +250,22 @@ def test_leaflet_pages_are_stored():
     )
     s.save_leaflets([Leaflet(source="lidl-flugblatt", chain="lidl", id="a", title="Flugblatt", valid_to=TODAY)])
     assert json.loads(s.leaflet("lidl-flugblatt", "a")["page_images"])  # a later run without pages keeps them
+
+
+def test_bipa_size_base_price_and_price_before():
+    p = bipa.parse_hit(
+        {
+            "productId": "B3-1",
+            "productName": "Body Lotion",
+            "price": 5.48,
+            "c_brand": "BI CARE",
+            "c_inhalt": "250 ml",
+            "c_basePrice": "100 ml 2,19",
+            "c_insteadPrice": 6.99,
+            "c_category": "koerper-pflege-lotion",
+            "c_effectivePriceBadges": ["Abverkauf"],
+        }
+    )
+    assert (p.size_text, p.quantity, p.unit_price, p.unit) == ("250 ml", 0.25, 21.9, "l")
+    assert (p.regular_price, p.on_promotion, p.promotion_text) == (6.99, True, "Abverkauf")
+    assert p.category == "koerper / pflege / lotion"

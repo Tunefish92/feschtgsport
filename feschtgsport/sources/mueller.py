@@ -247,21 +247,7 @@ class MuellerCatalog(CatalogSource):
                     seen.add(prod.id)
                     yield prod
                     if prod.on_promotion:
-                        yield Offer(
-                            source=self.name,
-                            chain="mueller",
-                            id=prod.id,
-                            title=prod.name,
-                            brand=prod.brand,
-                            price=prod.price,
-                            regular_price=prod.regular_price,
-                            unit_price=prod.unit_price,
-                            unit=prod.unit,
-                            size_text=prod.size_text,
-                            product_id=prod.id,
-                            url=prod.url,
-                            image=prod.image,
-                        )
+                        yield Offer.from_product(prod, self.name)
                     n += 1
                     if ctx.limit and n >= ctx.limit:
                         return

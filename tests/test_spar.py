@@ -1,23 +1,7 @@
 from datetime import date, timedelta
 
-from feschtgsport.sources import spar
+from feschtgsport.sources import ipaper, spar
 from tests.conftest import collect_all
-
-
-def ff_hit(pid, price=1.42, ppu="1.42€/L", desc="1 Liter", title="SPAR", name="Vollmilch", **extra):
-    return {
-        "masterValues": {
-            "product-number": pid,
-            "title": title,
-            "short-description": name,
-            "short-description-3": desc,
-            "price": price,
-            "price-per-unit": ppu,
-            "biolevel": "Bio" if "Bio" in name else "",
-            "url": f"/shop/lebensmittel/x/p/{pid}",
-            **extra,
-        }
-    }
 
 
 def app_item(pid="2020000711179", cents=142, savings=0, angebot=False):
@@ -39,27 +23,6 @@ def app_item(pid="2020000711179", cents=142, savings=0, angebot=False):
             "validTo": "2026-12-16T22:59:00Z",
         },
     }
-
-
-def test_factfinder_parse():
-    p = spar.parse_factfinder(ff_hit("2020000711179", name="Bio Vollmilch"))
-    assert (p.id, p.price, p.unit_price, p.unit, p.quantity, p.bio) == ("2020000711179", 1.42, 1.42, "l", 1.0, True)
-    assert p.url == "https://www.interspar.at/shop/lebensmittel/x/p/2020000711179"
-    weighed = spar.parse_factfinder(
-        ff_hit("1", price=3.5, ppu="13.98€/kg", desc="", name="Emmentaler per kg", **{"quantity-selector": True})
-    )
-    assert (weighed.price, weighed.unit) == (13.98, "kg")
-
-
-async def test_factfinder_pages_until_short_page(router, ctx, monkeypatch):
-    monkeypatch.setattr(spar, "FF_PAGE", 2)
-    router.on(
-        "search-spar.spar-ics.com",
-        lambda r: {"hits": [ff_hit("a"), ff_hit("b")]} if r.url.params["page"] == "1" else {"hits": [ff_hit("c")]},
-    )
-    got = await collect_all(spar.SparCatalog().fetch(ctx))
-    assert [p.id for p in got] == ["a", "b", "c"]
-    assert [q["page"] for q in router.params("search-spar.spar-ics.com")] == ["1", "2"]
 
 
 def test_app_item_promotion():
@@ -121,8 +84,52 @@ async def test_leaflets_follow_the_province(router, ctx):
     assert got[0].valid_from == start + timedelta(days=1) and got[0].region == "Kärnten"
 
 
-async def test_factfinder_that_ignores_paging_does_not_loop(router, ctx, monkeypatch):
-    monkeypatch.setattr(spar, "FF_PAGE", 2)
-    router.on("search-spar.spar-ics.com", {"hits": [ff_hit("a"), ff_hit("b")]})
+def test_price_before_a_promotion_comes_from_statt_preis():
+    item = app_item(cents=3999, angebot=True)
+    item["price"]["stattPrice"] = {"isNegative": False, "integer": 44, "fraction": 99}
+    p = spar.parse_app_item(item)
+    assert (p.price, p.regular_price, p.on_promotion) == (39.99, 44.99, True)
+
+
+def test_article_whose_name_sits_in_the_brand_field():
+    item = {**app_item(), "name1": "SPAR BIO- Grünkern 500g", "name2": None}
+    p = spar.parse_app_item(item)
+    assert (p.name, p.brand) == ("SPAR BIO- Grünkern 500g", None)
+
+
+async def test_catalog_lists_the_whole_assortment_without_a_filter(router, ctx):
+    router.on(
+        "api-scp.spar-ics.com",
+        lambda r: {
+            "totalHits": 34,
+            "items": [app_item(str(i)) for i in range(32)]
+            if r.url.path.endswith("/1")
+            else [app_item("31"), app_item("32")],
+        },
+    )
     got = await collect_all(spar.SparCatalog().fetch(ctx))
-    assert [p.id for p in got] == ["a", "b"] and len(router.calls) == 2
+    assert len(got) == 33  # article 31 came twice
+    assert all("filter" not in query for query in router.params("api-scp.spar-ics.com"))
+
+
+FLIPBOOK = """<script>window.staticSettings ={"image":{"normalWidth":700},"pages":[1,2,3],"spreads":[[1],[2,3]],
+"aws":{"url":"https://cdn.ipaper.io/iPaper/Papers/b8ba/","fileUrl":"https://files.cdn.ipaper.io/","policy":"token=HS256-x\\u0026token_path=%2fb8ba%2f\\u0026expires=1797355357"}}</script>"""
+
+
+def test_ipaper_flipbook():
+    book = ipaper.parse(FLIPBOOK)
+    assert book.images()[1] == "https://cdn.ipaper.io/iPaper/Papers/b8ba/Pages/2/Zoom.jpg" and len(book.images()) == 3
+    assert book.policy == "token=HS256-x&token_path=%2fb8ba%2f&expires=1797355357" and book.expires == 1797355357
+    assert ipaper.parse("<html>something else</html>") is None
+    assert ipaper.parse(FLIPBOOK.replace("cdn.ipaper.io/iPaper/Papers", "evil.example/x")) is None
+
+
+async def test_spar_leaflets_get_their_pages_from_the_flipbook(router, ctx):
+    until = (date.today() + timedelta(days=4)).isoformat()
+    leaflet = {"name": "Flugblatt", "url": "https://flugblatt.spar.at/kaernten/1", "validTo": until}
+    router.on(
+        "api-scp.spar-ics.com", {"regions": [{"name": "Kärnten", "types": [{"name": "SPAR", "leaflets": [leaflet]}]}]}
+    )
+    router.on("flugblatt.spar.at", FLIPBOOK)
+    (got,) = await collect_all(spar.SparLeaflets().fetch(ctx))
+    assert got.pages == 3 and "token" not in got.page_images[0]  # the policy expires, so it is not stored

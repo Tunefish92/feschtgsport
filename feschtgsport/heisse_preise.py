@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from feschtgsport import units
-from feschtgsport.storage import Store
+from feschtgsport.storage import Store, search_text
 
 log = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ def import_file(store: Store, path: str, chains: Optional[set[str]] = None) -> d
             price = units.money(item.get("price"))
             store.db.execute(
                 """INSERT INTO products (chain, id, name, quantity, unit, bio, url, price, unit_price, on_promotion,
-                       first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,0,?,?)
+                       first_seen, last_seen, search) VALUES (?,?,?,?,?,?,?,?,?,0,?,?,?)
                    ON CONFLICT (chain, id) DO UPDATE SET first_seen=MIN(first_seen, excluded.first_seen),
                        quantity=COALESCE(quantity, excluded.quantity), unit=COALESCE(unit, excluded.unit),
                        url=COALESCE(url, excluded.url)""",
@@ -92,6 +92,7 @@ def import_file(store: Store, path: str, chains: Optional[set[str]] = None) -> d
                     units.unit_price_of(price, quantity, unit),
                     first_day,
                     last_day,
+                    search_text(str(item.get("name") or pid).strip()),
                 ),
             )
             counts[chain] = counts.get(chain, 0) + 1

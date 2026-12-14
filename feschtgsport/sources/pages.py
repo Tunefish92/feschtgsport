@@ -5,6 +5,8 @@
   {host}/{account}/{publication}/pages/{uuid}-at1600.jpg.
 * Numbered images (MPREIS/T&G brochures): docs/{file}.pdf_{n}.jpg, counted
   by asking for the next one until it is missing.
+* iPaper (SPAR, EUROSPAR, INTERSPAR): the page lists its page numbers and the
+  image address (see ipaper.py).
 * Anything else: the leaflet's web page is read for a PDF link, Publitas
   images or a list of page images.
 """
@@ -17,6 +19,7 @@ from typing import Optional
 from urllib.parse import urljoin
 
 from feschtgsport.http import SourceError
+from feschtgsport.sources import ipaper
 from feschtgsport.sources.base import Context
 
 log = logging.getLogger(__name__)
@@ -90,6 +93,9 @@ async def resolve(ctx: Context, url: str) -> tuple[list[str], Optional[str]]:
     except SourceError as exc:
         log.info("leaflet page %s unreadable: %s", url, exc)
         return [], None
+    flipbook = ipaper.parse(html)
+    if flipbook:
+        return flipbook.images()[:MAX_PAGES], None
     pdf = next(iter(PDF_LINK.findall(html)), None)
     if PUBLITAS_IMAGE.search(html):
         base = re.sub(r"/page/\d+/?$", "", url.split("?")[0].rstrip("/"))

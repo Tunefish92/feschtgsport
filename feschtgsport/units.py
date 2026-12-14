@@ -128,11 +128,11 @@ _SIZE = re.compile(
 def parse_size(text: Optional[str]) -> tuple[Optional[float], Optional[str]]:
     """A package size as printed -> (quantity in base unit, base unit).
     "500 g" -> (0.5, "kg"); "6 x 0,5 l" -> (3.0, "l"); "10 Stück" -> (10, "stk");
-    "per kg" / "1 kg lose" -> (1, "kg"). The last size in the text wins, so
+    "per kg" / "1 kg lose" -> (1, "kg"); "per Stück" -> (1, "stk"). The last size in the text wins, so
     "Je 250 g" and "Packung 500 g" work too."""
     if not text:
         return None, None
-    text = text.replace("\xa0", " ").lower().replace("per kg", "1 kg").replace("pro kg", "1 kg")
+    text = re.sub(r"\b(?:per|pro) (?=kg\b|stück\b|stk\b)", "1 ", text.replace("\xa0", " ").lower())
     found: tuple[Optional[float], Optional[str]] = (None, None)
     for m in _SIZE.finditer(text):
         base = base_unit(m["unit"])

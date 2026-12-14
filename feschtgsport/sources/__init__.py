@@ -53,6 +53,7 @@ BY_NAME: dict[str, type[Source]] = {cls.name: cls for cls in ALL}
 
 
 def get(name: str) -> Source:
+    """The source with this name; KeyError with the list of known names otherwise."""
     try:
         return BY_NAME[name]()
     except KeyError:
@@ -62,6 +63,10 @@ def get(name: str) -> Source:
 def select(
     names: list[str] | None = None, kinds: list[str] | None = None, include_experimental: bool = True
 ) -> list[Source]:
+    """The sources to run, in their fixed order: by name, by kind, or all of them.
+    An unknown name is an error, not an empty result."""
+    for name in names or []:
+        get(name)
     out = []
     for cls in ALL:
         if names and cls.name not in names:
