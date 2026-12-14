@@ -2,169 +2,196 @@
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-PayPal-0070ba?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/tunefish92)
 
-Collects Austrian supermarket and drugstore prices, promotions and leaflets
-(Aktionsblätter) from the chains' **unofficial** APIs, keeps a price history
-for every article, and shows every current leaflet in a web view where it
-opens in a modal and turns page by page like paper. Each API is its own
-source module, so when one chain changes its shop and a source breaks,
-everything else keeps running.
+Collects Austrian supermarket and drugstore prices, promotions and leaflets (Flugblätter) from the chains'
+**unofficial** APIs, keeps a price history for every article and shows everything on a web page that runs on your own
+server. Each API is its own source module, so when one chain changes its shop and a source breaks, everything else
+keeps running.
 
-## The web view
+## What you get
 
-`feschtgsport serve` (or the `web` service in Docker) opens on port 8080:
+The page is in German and opens on port 8080:
 
-- **Flugblätter**: every current and upcoming leaflet as a cover, filterable
-  by chain. A click opens it full screen with a page-turn effect
-  ([StPageFlip](https://github.com/Nodlik/StPageFlip)): two pages side by side on
-  a wide screen, one on a phone, swipe or arrow keys to turn. Leaflets that only
-  exist as PDF (Müller) are drawn page by page with PDF.js. Where the leaflet
-  lists its products (BILLA, BILLA PLUS, HOFER), "Produkte" shows them with prices.
-- **Aktionen**: search all current offers from every source.
-- Light and dark mode, fonts and scripts served locally (no Google Fonts, no CDN).
+- **Flugblätter**: every current and upcoming leaflet. A click opens it full screen, where it turns page by page like
+  paper: two pages side by side on a wide screen, one on a phone. Swipe or use the arrow keys; a button
+  enlarges the page to read the small print.
+- **Aktionen**: all current offers, with search, a filter by chain, and sorting by discount or unit price.
+- **Preise**: search the articles of all chains at once, and see the price history of each one as a chart.
+- **Verwaltung**: the admin area, see below.
 
-A leaflet can be linked directly: `/#billa-flugblatt/billa_fb_kw51_2026_kaernten`.
+Light and dark mode. Fonts and scripts come with the app; the page loads nothing from other sites, and leaflet
+pictures go through your server.
 
-## Sources
+## Quick start with Docker
 
-`python -m feschtgsport sources` prints this list.
-
-### Catalogue: the assortment with today's price (builds the price history)
-
-| Source | Chain | Endpoint | Status |
-|---|---|---|---|
-| `billa` | BILLA, BILLA PLUS (one online shop) | `shop.billa.at/api/product-discovery` | stable |
-| `penny` | PENNY | `www.penny.at/api/product-discovery` (same REWE platform) | experimental |
-| `spar` | SPAR, EUROSPAR, INTERSPAR | `search-spar.spar-ics.com/fact-finder` | stable |
-| `hofer` | HOFER | `asl.api.hofer.at/commerce/v3/product-search` (HOFER app API) | stable |
-| `dm` | dm | `product-search.services.dmtech.com/at/search/crawl` | stable, slow (rate limit) |
-| `bipa` | BIPA | Salesforce Shopper Search API with a guest token, like the shop | experimental |
-| `mueller` | Müller | category pages of the Next.js shop, embedded product data | experimental |
-| `lidl` | LIDL | `www.lidl.at/q/api/search` (sweep over search terms) | experimental |
-| `mpreis` | MPREIS | Algolia index of mpreis.at (key read from the shop page) | experimental |
-| `gurkerl` | Gurkerl.at | `www.gurkerl.at/services/frontend-service/search-metadata` | experimental |
-
-`bipa` and `mueller` also return their reduced articles as offers.
-
-### Promotions straight from the chains' APIs
-
-| Source | What | Status |
-|---|---|---|
-| `billa-aktionen` | every BILLA article on promotion, with validity, multi-buy ("ab 2 Stück") and jö prices | stable |
-| `penny-aktionen` | the same for PENNY | experimental |
-| `spar-aktionen` | every SPAR article on promotion (SPAR app API, `inAngebot:true`) | stable |
-| `hofer-aktionen` | HOFER promotions of this and the coming weeks, with prices **before** they start | stable |
-| `lidl-plus` | this week's LIDL store offers incl. LIDL Plus prices (app API, no account needed) | stable |
-| `gurkerl-aktionen` | every Gurkerl.at article on sale | experimental |
-
-### Leaflets (Flugblätter / Aktionsblätter), with their pages for the web view
-
-| Source | What | Pages from | Status |
-|---|---|---|---|
-| `billa-flugblatt` | BILLA leaflet for your province, with every product in it | Publitas page images | stable |
-| `billa-plus-flugblatt` | BILLA PLUS leaflet for your province, with every product in it | Publitas page images | stable |
-| `hofer-flugblatt` | HOFER leaflets of this and next week, with every product in it | Publitas page images | stable |
-| `spar-flugblatt` | SPAR, EUROSPAR, INTERSPAR leaflets for your province | whatever the leaflet page links (images or PDF) | stable |
-| `lidl-flugblatt` | LIDL leaflets, current and upcoming | `endpoints.leaflets.schwarz/v4/flyer` page images | stable |
-| `tundg-flugblatt` | T&G (MPREIS group's beverage and bulk markets) for your region | `brochures.mpreis.at` page images | stable |
-| `mpreis-flugblatt` | MPREIS for your region (same server as T&G) | `brochures.mpreis.at` page images | experimental |
-| `mueller-flugblatt` | Müller leaflets and catalogues | PDF, drawn in the browser | experimental |
-| `marktguru` | leaflet offers of **all** chains near your postcode, incl. ADEG, Nah&Frisch, Metro, Norma, Sutterlüty | – (offers only) | stable |
-
-"Stable" means the endpoint is used by maintained open-source projects or was
-read live while this was written (LIDL and T&G leaflets, BILLA's Publitas,
-Müller's leaflet page); "experimental" means the request shape follows the
-platform's documentation but was not confirmed. None of the APIs could be
-called from the environment this was written in, so the parsers are tested
-against recorded and reconstructed answers (`tests/`). Run
-`feschtgsport try <source>` once on your machine to confirm each one.
-
-Not included: **PENNY and BIPA leaflets** (no public leaflet source found;
-their offers come through `penny-aktionen` and `marktguru`), **dm** (prints no
-weekly leaflet), **Unimarkt** (left the market in 2025).
-
-Müller answers some clients with a "403 Client Challenge". The Müller
-sources send a browser's TLS fingerprint (curl_cffi); if Müller still refuses,
-`feschtgsport status` shows it and everything else carries on.
-
-## Quick start
-
-### Docker (on your server)
+You need Docker Compose 2.30 or newer.
 
 ```bash
-cp .env.example .env        # set FESCHTGSPORT_PLZ to your postcode
+git clone https://github.com/Tunefish92/feschtgsport.git && cd feschtgsport
+cp .env.example .env                # your postcode
+cp admin.env.example admin.env      # a password for the admin area
 docker compose up -d --build
 ```
 
-Two containers share `./data`: `collector` collects once at start and then
-every day at `FESCHTGSPORT_AT` (default 06:15), `web` serves the view on
-http://your-server:8080.
+Open `http://your-server:8080`. A new installation starts collecting at once; the first run takes about half an hour,
+leaflets show up as soon as they are read. Data lies in `./data`.
 
-### Locally
+Keep the port inside your home network: everyone who can reach it can read prices and leaflets. Only the admin area
+asks for a password.
+
+### Coming from 0.1
+
+The two containers `collector` and `web` are now one called `feschtgsport`. Your database is kept and brought up to
+date at the first start.
+
+```bash
+git pull
+cp admin.env.example admin.env      # set a password
+docker compose up -d --build --remove-orphans
+```
+
+`--remove-orphans` takes the old containers away, which would otherwise keep the port.
+
+### Unraid
+
+`scripts/unraid-bundle.sh` builds the image, tests it and packs it with an installer into `dist/unraid/`. Copy that
+folder to your server and run `install.sh` there; the `README.txt` next to it explains updates, backups and going
+back to the previous version. The page is then on port 8096. The template for the Docker tab is
+`unraid/feschtgsport.xml`.
+
+## Admin area (Verwaltung)
+
+It opens at `/verwaltung` with the password from `admin.env`. Without a password it stays switched off and the rest
+still works.
+
+| Tab | What you do there |
+|---|---|
+| Übersicht | start or stop a collection, see when the next ones run and how much is stored |
+| Zeitplan | three schedules: articles and prices, offers, leaflets. Each can be switched off, limited to weekdays, and run up to six times a day |
+| Quellen | switch single sources off, or run just one |
+| Einstellungen | postcode, Lidl store, search terms, parallel sources, marktguru keys |
+| Protokoll | every run with its result and, if it failed, the reason |
+| Werkzeuge | try a source without storing anything, search a shop live, import older prices |
+
+The password itself is not changed there but in `admin.env`, followed by `docker compose up -d`. That also signs
+everybody out.
+
+## Settings
+
+Everything in this table is optional. What is saved in the admin area counts more than the variable.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `FESCHTGSPORT_ADMIN_PASSWORD` | none | password of the admin area; belongs in `admin.env` |
+| `FESCHTGSPORT_PLZ` | `1010` | your postcode: decides regional leaflets, the Lidl store and marktguru's offers |
+| `FESCHTGSPORT_AT` | `06:15` | time of day for all three schedules |
+| `FESCHTGSPORT_LIDL_STORE` | from the postcode | key of one Lidl store |
+| `FESCHTGSPORT_MARKTGURU_APIKEY`, `…_CLIENTKEY` | read from marktguru.at | only needed if reading them fails |
+| `FESCHTGSPORT_DB` | `data/feschtgsport.db` | the database file |
+| `WEB_PORT` | `8080` | port on the host (Docker Compose) |
+| `FESCHTGSPORT_DATA` | `./data` | data folder on the host (Docker Compose) |
+| `PUID`, `PGID` | `1000` | owner of the data folder (Docker) |
+| `TZ` | `Europe/Vienna` | time zone of the schedules (Docker) |
+
+## Sources
+
+Checked against the real shops in December 2026. "Articles" is what one full run found then. `feschtgsport sources`
+prints the list with the addresses behind it.
+
+| Chain | Articles | Offers | Leaflets |
+|---|---|---|---|
+| BILLA | `billa`, 12,000 | `billa-aktionen` | `billa-flugblatt` |
+| BILLA PLUS | same shop as BILLA | | `billa-plus-flugblatt` |
+| SPAR, EUROSPAR, INTERSPAR | `spar`, about 43,000 (15 minutes) | `spar-aktionen` | `spar-flugblatt` |
+| HOFER | `hofer`, 1,300 | `hofer-aktionen`, also for the coming weeks | `hofer-flugblatt` |
+| LIDL | `lidl`, 240 found by searching; there is no full list | `lidl-plus`, for one store | `lidl-flugblatt` |
+| PENNY | `penny`, 500 | `penny-aktionen` | |
+| MPREIS | `mpreis`, 13,000 | with the articles | `mpreis-flugblatt` |
+| T&G | | | `tundg-flugblatt` |
+| Gurkerl.at | `gurkerl`, 3,000 found by searching | `gurkerl-aktionen` | |
+| dm | `dm`, 6,300 | | prints none |
+| BIPA | `bipa`, 12,300 | with the articles | |
+| Müller | `mueller`, **blocked** | | `mueller-flugblatt`, **blocked** |
+| All chains near you | | `marktguru`, offers from the leaflets, incl. ADEG, Nah&Frisch, Metro | |
+
+**Müller** answers automated requests with a "403 Client Challenge". The sources are there in case that changes, but
+they do not try to get around it. PENNY and BIPA have no public leaflet source that we know of. Unimarkt left the
+market in 2025.
+
+## Command line
+
+Everything also works without the web page.
+
+```bash
+feschtgsport collect --plz 9020             # run all sources and store the results
+feschtgsport collect --kind leaflets        # only the leaflets
+feschtgsport try lidl-flugblatt --limit 2   # see what a source returns, nothing is stored
+feschtgsport search "bergkäse"              # stored articles and current offers
+feschtgsport live spar "vollmilch"          # ask a shop directly
+feschtgsport history billa 00-746506        # price history of one article
+feschtgsport offers kaffee --chain hofer
+feschtgsport status                         # last run of every source
+feschtgsport serve                          # the web page, with the schedules
+```
+
+In the container: `docker exec feschtgsport feschtgsport status`.
+
+### Price history since 2017
+
+"Werkzeuge" in the admin area, or `feschtgsport import-heisse-preise`, downloads the archive of heisse-preise.io and
+adds its prices. BILLA, SPAR and dm articles continue seamlessly. Older HOFER and LIDL numbers differ from today's, so
+those stay as separate, historical articles.
+
+## API
+
+Every page uses the API, and so can you: `/api/docs` describes each endpoint and lets you try it. Reading prices,
+offers and leaflets needs no login; everything below `/api/admin` does. Changes must carry the header
+`X-Feschtgsport: 1`.
+
+```bash
+curl "http://your-server:8080/api/products?q=bergk%C3%A4se"
+curl "http://your-server:8080/api/health"
+```
+
+## Development
+
+Python 3.11 or newer, and Node.js 26 for the page (what the Docker image is built with).
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
-feschtgsport sources
-feschtgsport try lidl-flugblatt --limit 2   # see what one source returns, nothing is stored
-feschtgsport collect --plz 9020             # run everything and store it
-feschtgsport collect --kind leaflets        # only the leaflets
-feschtgsport serve                          # http://localhost:8080
-feschtgsport status                         # last run of every source
+(cd client && npm ci && npm run build)      # the page, into feschtgsport/web/dist
+FESCHTGSPORT_ADMIN_PASSWORD=something feschtgsport serve
+
+pytest && ruff check . && ruff format --check .
+(cd client && npm test && npm run lint && npm run format:check)
+scripts/smoke-test.sh IMAGE                 # checks a built Docker image
 ```
 
-### Using the data from the command line
-
-```bash
-feschtgsport search "bergkäse"              # stored products + current offers
-feschtgsport live spar "vollmilch"          # ask a chain's API directly
-feschtgsport history billa 00-746506        # price history of one article
-feschtgsport offers kaffee --chain hofer
-feschtgsport leaflets
-```
-
-### Price history since 2017
-
-```bash
-feschtgsport import-heisse-preise           # downloads heisse-preise.io's archive and imports it
-```
-
-BILLA, SPAR and dm ids match the ones used here, so their histories continue
-seamlessly. Older HOFER and LIDL ids differ from today's and stay as separate,
-historical articles.
-
-## How it is built
+For work on the page, run the server with `--port 8096` and `npm run dev` in `client/`.
 
 ```
 feschtgsport/
-  models.py       Product, Offer, Leaflet (with its page images): what every source returns
-  http.py         one client: retries, Retry-After, a gap per host, curl_cffi for TLS-checking sites
-  units.py        prices, package sizes, unit prices (€/kg, €/l, €/stk), Austrian calendar days
-  storage.py      SQLite; price history only gets a row when something changes
-  collector.py    runs sources in parallel; one failing source never stops the others
-  sources/
-    rewe.py       shared REWE platform (BILLA, PENNY)
-    billa.py  penny.py  spar.py  hofer.py  lidl.py  dm.py  mpreis.py  gurkerl.py  bipa.py  mueller.py
-    brochures.py  T&G and MPREIS leaflets
-    publitas.py   leaflet reader for BILLA, BILLA PLUS and HOFER
-    pages.py      finds a leaflet's page images (or its PDF)
-    marktguru.py  leaflet offers of all chains
-  web/
-    app.py        FastAPI: /api/leaflets, /api/offers, PDF and page relay, PDF covers
-    static/       the page, page-flip and PDF.js, fonts
+  models.py      Product, Offer, Leaflet: what every source returns
+  http.py        the one HTTP client: retries, a gap between requests per host
+  units.py       prices, package sizes, unit prices, calendar days
+  storage.py     SQLite; a price only gets a new row when it changes
+  collector.py   runs sources in parallel; one that fails never stops the others
+  settings.py    settings and schedules
+  runner.py      runs jobs in the background and starts them on schedule
+  sources/       one module per chain, plus readers for the leaflet publishers
+  web/           FastAPI: public.py, admin.py, login, pictures and PDFs
+client/          the page: React, TypeScript, Vite
+unraid/          template, icon and installer
 ```
 
-A new source is a class with `name`, `chain`, `kind` and an async `fetch(ctx)`
-that yields records; add it to `sources/__init__.py`.
-
-```bash
-pytest          # 58 tests, no network needed (also run by GitHub Actions on every push)
-```
+A new source is a class with `name`, `chain`, `kind` and an async `fetch(ctx)` that yields records; add it to
+`sources/__init__.py`. Tests never ask the real shops.
 
 ## Caveats
 
 - These APIs are not public and change without notice; heisse-preise.io lost
   eleven stores that way between 2024 and 2025. Expect to fix a source now
-  and then; `feschtgsport status` shows which one broke.
+  and then; "Protokoll" in the admin area shows which one broke.
 - Online-shop prices can differ from shelf prices in some stores.
 - Keep the collected data and the web view for personal use (put it behind
   your router or a password). Republishing whole catalogues or leaflets can
@@ -182,10 +209,9 @@ Endpoints and response shapes were worked out from these MIT-licensed projects:
 [dvejsada/rohlik_api_python](https://github.com/dvejsada/rohlik_api_python),
 [tomaspavlin/rohlik-mcp](https://github.com/tomaspavlin/rohlik-mcp).
 
-The web view ships [StPageFlip](https://github.com/Nodlik/StPageFlip) (MIT),
-[PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0) and the fonts Barlow
-Condensed and Figtree (SIL Open Font License); see
-`feschtgsport/web/static/vendor/LICENSES.txt`.
+The page ships [StPageFlip](https://github.com/Nodlik/StPageFlip) (MIT), [PDF.js](https://github.com/mozilla/pdf.js)
+(Apache 2.0), [React](https://react.dev) (MIT), [Swagger UI](https://github.com/swagger-api/swagger-ui) (Apache 2.0) and
+the fonts Barlow Condensed and Figtree (SIL Open Font License). Their licences are at `/licenses.txt` in the app.
 
 ## License
 

@@ -1,38 +1,83 @@
 # Feschtgsport repository instructions
 
-## Project
+Python 3.11+ async collector for Austrian supermarket prices, promotions and
+leaflets, with SQLite storage, a FastAPI web API with an admin area, and a React
+client that the same app serves.
 
-- Feschtgsport is a Python 3.11+ async data collector for Austrian supermarket
-  prices, promotions and leaflets, with SQLite storage and a FastAPI web view.
-- Source modules live in `feschtgsport/sources/`. Each source implements the
-  collector protocol and must keep the rest of the collection working when it
-  fails.
-- The default test suite must not use live supermarket APIs.
+## Commands
 
-## Development
+```bash
+python -m pip install -e ".[dev]"
+pytest && ruff check . && ruff format --check .
+python -m feschtgsport sources
+python -m feschtgsport try lidl-flugblatt --limit 2    # asks the real service
+python -m feschtgsport serve --port 8096 --no-schedule
 
-- Before changing code, read this file and `pyproject.toml`.
-- Install development dependencies with
-  `python -m pip install -e ".[dev]"`.
-- Run `pytest` for changes in Python or tests.
-- Use `python -m feschtgsport` or `feschtgsport` for local CLI checks.
-- Start the web UI locally with `feschtgsport serve`.
-- Use `ruff format` on touched Python files when Ruff is available, and keep
-  public functions and types documented with clear Python docstrings.
-- Run the vulnerability check before adding or upgrading a package.
-- Never commit `.env`, credentials, tokens, passwords or collected personal data.
+cd client
+npm ci
+npm run dev              # :5173, passes /api on to 127.0.0.1:8096 (FESCHTGSPORT_BACKEND)
+npm test && npm run lint && npm run format:check && npm run build
 
-## Tests and fixtures
+docker build -t feschtgsport:dev . && scripts/smoke-test.sh feschtgsport:dev
+scripts/unraid-bundle.sh # image + installer into dist/unraid/
+```
 
-- Add focused pytest cases in `tests/`.
-- Reuse `tests/conftest.py` fixtures and synthetic API payloads.
-- Test source failures and malformed or incomplete payloads when changing a
-  collector.
-- A live API check is optional and must not be required by the default suite.
+## Structure
+
+- `feschtgsport/`: CLI, models, HTTP handling, units, SQLite storage.
+  `collector.py` runs sources, `runner.py` runs jobs in the background and on
+  schedule, `settings.py` holds settings and the three schedules.
+- `feschtgsport/sources/`: one unofficial API per module, plus readers for the
+  leaflet publishers (`publitas.py`, `ipaper.py`, `brochures.py`).
+- `feschtgsport/web/`: FastAPI. `public.py` needs no login, `admin.py` does.
+  `dist/` is the built client (not committed).
+- `client/`: React 19, TypeScript, Vite, plain CSS. One folder per page.
+- `tests/`: offline pytest suite. Client tests lie next to the code.
+- `unraid/`: template, icon and installer (port 8096).
+
+## Engineering rules
+
+- Read `pyproject.toml` before dependency or test changes.
+- Preserve source isolation: one source failure must not stop other collectors.
+- Keep third-party API requests conservative, use the existing HTTP retry
+  behavior and respect rate limits. Do not try to get around a shop that blocks
+  automated access (Müller).
+- Default tests never ask live services; use synthetic or recorded payloads and
+  the fixtures in `tests/conftest.py`.
+- `client/src/api/types.ts` mirrors `feschtgsport/web/schemas.py` and
+  `settings.py`; change both together.
+- A new setting needs: the field in `settings.py` with a default and validation,
+  a place in the admin area, a row in the README, and, if it has an environment
+  variable, `.env.example`, `docker-compose.yml` and `unraid/feschtgsport.xml`.
+  The admin password is no setting; it stays an environment variable.
+- Endpoints below `/api/admin` go into the router in `web/admin.py`, which
+  checks the login. Changes need the `X-Feschtgsport` header.
+- The page loads nothing from other sites; pictures and PDFs go through
+  `web/media.py`.
+- Interface text is German, code and documents are English.
+- Every function, method and type has a docstring (doc comment in TypeScript).
+  Run `ruff format`, `ruff check` and Prettier on what you touched.
+- Check new or upgraded dependencies for known vulnerabilities first.
+- Never commit `.env`, `admin.env`, credentials, tokens, passwords or collected
+  personal data.
+- Update `README.md` when a source, endpoint or the architecture changes, and
+  `CHANGELOG.md` when users notice a change.
+- Run `pytest` and, after client changes, `npm test`, `npm run lint` and
+  `npm run build`.
+
+## Versions held back on purpose
+
+TypeScript stays on 6.0 until typescript-eslint supports 7 (it allows `<6.1`).
+The version lies in `feschtgsport/__init__.py` and `client/package.json`.
 
 ## Git
 
-- Work on `main` in small commits unless the user asks for a feature branch.
-- Write commit subjects as `Area: what changed`; include a concise prose body
-  for non-trivial changes.
-- Do not push, publish, or add Claude/Copilot attribution trailers unless asked.
+The repository uses `main`; keep changes small and use `feature/<topic>` or
+`fix/<topic>` branches for risky work. Commit subjects use
+`Area: what changed`. Do not push or publish unless the user explicitly asks.
+A pushed `v*` tag publishes the image to ghcr.io.
+
+Work on `main` in small commits unless the user asks for a feature branch. Do not
+add Claude or Copilot attribution trailers.
+
+Keep `CLAUDE.md` in step with this file.
