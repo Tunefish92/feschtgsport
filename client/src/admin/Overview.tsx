@@ -51,6 +51,7 @@ export function Overview({ state, onState }: Props) {
   const { busy, error, run } = useAction();
   const { data: status } = useApi(urls.status, 30_000);
   const running = state?.job?.running ?? false;
+  /** Starts collecting one kind, or everything. */
   const start = (kind?: Kind) => void run(async () => onState(await api.collect(kind ? { kind } : {})));
 
   return (

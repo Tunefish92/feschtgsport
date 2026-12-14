@@ -142,6 +142,7 @@ class Store:
     """One connection to the database. Use it as a with-block; opening it creates or upgrades the file."""
 
     def __init__(self, path: Optional[str] = None):
+        """Opens the database, creating it or bringing an older one up to date."""
         path = path or default_path()
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)

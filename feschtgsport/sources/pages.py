@@ -34,6 +34,7 @@ MAX_PAGES = 120
 
 
 def _absolute(url: str, base: str) -> str:
+    """The full address of a link found on the page ``base``."""
     return url if url.startswith("http") else urljoin(base, url)
 
 
@@ -48,6 +49,7 @@ def publitas_image(html: str, base: str) -> Optional[str]:
 
 
 async def publitas_pages(ctx: Context, base: str, num_pages: int) -> list[str]:
+    """The picture of every page of a Publitas leaflet; the first missing one ends the list."""
     images: list[str] = []
     for n in range(1, min(num_pages, MAX_PAGES) + 1):
         try:
@@ -78,6 +80,7 @@ async def numbered_images(ctx: Context, first: str, pattern: str = r"_(\d+)(\.(?
 
 
 def meta_images(html: str, base: str) -> list[str]:
+    """The preview pictures a page names in its ``og:image`` tags, each once."""
     out = []
     for tag in OG_IMAGE.findall(html or ""):
         m = CONTENT.search(tag)

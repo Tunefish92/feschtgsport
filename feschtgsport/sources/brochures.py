@@ -25,6 +25,7 @@ REGIONS = {"tirol", "osttirol", "kaernten", "salzburg", "steiermark"}
 
 
 def brochure_region(plz: str) -> str:
+    """The region name the brochure server uses for a postcode; Tyrol when it has none of its own."""
     plz = (plz or "6020").strip()
     if plz.startswith("99"):
         return "osttirol"
@@ -41,17 +42,21 @@ def weeks_from_file(name: str) -> Optional[tuple[int, int]]:
 
 
 def validity(year: int, first: int, last: int) -> tuple[date, date]:
+    """First and last day of a leaflet for calendar weeks ``first`` to ``last``: Thursday to Wednesday."""
     starts = date.fromisocalendar(year, first, 4)  # Thursday
     end_year = year + 1 if last < first else year
     return starts, date.fromisocalendar(end_year, last, 4) + timedelta(days=6)
 
 
 class _Brochures(LeafletSource):
+    """What the leaflets of the MPREIS group have in common; they differ in the brand's path."""
+
     brand: str
     label: str
     weeks_back = 3
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
+        """Tries the addresses of the last weeks up to next week and yields the leaflets that exist."""
         region = brochure_region(ctx.plz)
         today = date.today()
         seen: set[str] = set()
@@ -88,6 +93,8 @@ class _Brochures(LeafletSource):
 
 
 class TundgLeaflets(_Brochures):
+    """Leaflets of T&G."""
+
     name = "tundg-flugblatt"
     chain = "tundg"
     brand, label = "tundg", "T&G"
@@ -96,6 +103,8 @@ class TundgLeaflets(_Brochures):
 
 
 class MpreisLeaflets(_Brochures):
+    """Leaflets of MPREIS."""
+
     name = "mpreis-flugblatt"
     chain = "mpreis"
     brand, label = "mpreis", "MPREIS"

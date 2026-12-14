@@ -39,10 +39,12 @@ MAX_PAGES = 80
 # Leaflets
 # ----------------------------------------------------------------------
 def _text(html: str) -> str:
+    """The text of a piece of HTML, on one line."""
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).replace("&nbsp;", " ")
 
 
 def _title_from_pdf(url: str) -> str:
+    """A readable title made from the PDF's file name."""
     name = url.rsplit("/", 1)[-1].rsplit(".", 1)[0]
     name = re.sub(r"^[0-9a-f]{32}-", "", name)
     name = re.sub(r"(_at|_at_k|_at-label|_webl|_ansicht)$", "", name)
@@ -82,6 +84,8 @@ def parse_prospekte(html: str) -> list[Leaflet]:
 
 
 class MuellerLeaflets(LeafletSource):
+    """Leaflets and catalogues of Müller, as PDF."""
+
     name = "mueller-flugblatt"
     chain = "mueller"
     status = "experimental"
@@ -89,6 +93,7 @@ class MuellerLeaflets(LeafletSource):
     description = "Müller leaflets and catalogues (PDF; the view renders them page by page)."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
+        """Yields the leaflets on the overview page that are not over yet."""
         html = await ctx.http.get_text(f"{ORIGIN}/prospekte/", headers=HTML, impersonate=True)
         today = date.today()
         for leaflet in parse_prospekte(html or ""):
@@ -136,6 +141,7 @@ def _json_blobs(html: str) -> Iterator[Any]:
 
 
 def _walk(obj: Any) -> Iterator[dict]:
+    """Yields every dict inside nested JSON, the outermost first."""
     if isinstance(obj, dict):
         yield obj
         for v in obj.values():
@@ -146,6 +152,7 @@ def _walk(obj: Any) -> Iterator[dict]:
 
 
 def _price(value: Any) -> Optional[float]:
+    """A price as a number, looked up in the usual fields when it comes as a dict."""
     if isinstance(value, dict):
         for key in ("value", "amount", "current", "price", "formattedValue"):
             if key in value:
@@ -212,6 +219,7 @@ def product_from(d: dict) -> Optional[Product]:
 
 
 def products_in(html: str) -> list[Product]:
+    """All products in the JSON embedded in a page, each once."""
     found: dict[str, Product] = {}
     for blob in _json_blobs(html or ""):
         for d in _walk(blob):
@@ -222,6 +230,8 @@ def products_in(html: str) -> list[Product]:
 
 
 class MuellerCatalog(CatalogSource):
+    """Articles of mueller.at; those on promotion come out as offers as well."""
+
     name = "mueller"
     chain = "mueller"
     status = "experimental"
@@ -229,6 +239,7 @@ class MuellerCatalog(CatalogSource):
     description = "Müller drugstore, perfumery, pet and household assortment; promotions come out as offers too."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product | Offer]:
+        """Walks the categories page by page; a 403 ends the run, since the shop refuses us then."""
         n, seen = 0, set()
         for category in CATEGORIES:
             for page in range(1, MAX_PAGES + 1):
@@ -253,5 +264,6 @@ class MuellerCatalog(CatalogSource):
                         return
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches the shop for a text."""
         html = await ctx.http.get_text(f"{ORIGIN}/search/", params={"q": query}, headers=HTML, impersonate=True)
         return products_in(html or "")[:limit]

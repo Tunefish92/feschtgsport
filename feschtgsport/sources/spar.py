@@ -41,6 +41,7 @@ MAX_LEAFLET_DAYS = 31  # longer "leaflets" are magazines and the party-service f
 
 
 def _app_money(m) -> Optional[float]:
+    """An amount of the app's API, which comes as whole euros and cents in separate fields."""
     if not isinstance(m, dict) or m.get("integer") is None:
         return units.money(m) if isinstance(m, (int, float, str)) else None
     value = m["integer"] + (m.get("fraction") or 0) / 100
@@ -60,6 +61,7 @@ def _find_dates(obj: dict) -> tuple:
 
 
 def parse_app_item(p: dict) -> Optional[Product]:
+    """One article of the app's API as a product, or None without id or price."""
     price = p.get("price") or p.get("storePrice") or {}
     current = _app_money(price.get("calculatedPrice"))
     if current is None or not p.get("id"):
@@ -106,6 +108,7 @@ def parse_app_item(p: dict) -> Optional[Product]:
 async def app_search(
     ctx: Context, query: str, *, on_sale: bool = False, limit: Optional[int] = None
 ) -> AsyncIterator[dict]:
+    """Yields the raw articles of a search in the app, page by page."""
     params: dict = {"query": query, "smartSearch": "false"}
     if on_sale:
         params["filter"] = "inAngebot:true"
@@ -148,6 +151,7 @@ class SparCatalog(CatalogSource):
                 return
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches the app's articles for a text."""
         out = []
         async for item in app_search(ctx, query, limit=limit):
             if p := parse_app_item(item):
@@ -158,6 +162,8 @@ class SparCatalog(CatalogSource):
 
 
 class SparOffers(OfferSource):
+    """Articles on promotion in the SPAR app."""
+
     name = "spar-aktionen"
     chain = "spar"
     endpoint = "api-scp.spar-ics.com (app API, inAngebot:true)"
@@ -175,6 +181,7 @@ class SparOffers(OfferSource):
                 return
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        """Yields the articles on promotion as offers."""
         n = 0
         async for item in self._promotions(ctx):
             prod = parse_app_item(item)
@@ -204,6 +211,10 @@ class SparOffers(OfferSource):
 
 
 def parse_catalog(data: dict, province: Optional[str]) -> list[Leaflet]:
+    """The leaflets of a province (all of them without one), each once.
+
+    Leaflets valid for unusually long are left out; they are catalogues.
+    """
     out, seen = [], set()
     for region in (data or {}).get("regions") or []:
         if province and region.get("name") not in (province, None):
@@ -245,12 +256,15 @@ def parse_catalog(data: dict, province: Optional[str]) -> list[Leaflet]:
 
 
 class SparLeaflets(LeafletSource):
+    """Leaflets of SPAR, EUROSPAR and INTERSPAR."""
+
     name = "spar-flugblatt"
     chain = "spar"
     endpoint = "api-scp.spar-ics.com …/public/catalog"
     description = "Current and upcoming SPAR, EUROSPAR and INTERSPAR leaflets for your province."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
+        """Yields the leaflets that are not over yet, with their page pictures."""
         data = await ctx.http.get_json(f"{APP}/catalog", headers=APP_HEADERS)
         today = date.today()
         for leaflet in parse_catalog(data, province_name(ctx.plz)):

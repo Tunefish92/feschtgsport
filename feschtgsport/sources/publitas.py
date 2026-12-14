@@ -40,6 +40,7 @@ def spreads(num_pages: int) -> list[str]:
 
 
 def _photo(product: dict, base: str) -> Optional[str]:
+    """The largest picture of a product printed in a leaflet, as a full address."""
     photos = product.get("photoUrls") or product.get("photos") or []
     url = None
     if photos and isinstance(photos[0], dict):

@@ -29,6 +29,7 @@ export function day(iso: string): Date {
   return new Date(`${iso}T12:00:00`);
 }
 
+/** A number with at least two digits, for dates and times. */
 const two = (value: number) => String(value).padStart(2, "0");
 
 /** "Mo 14.12." */

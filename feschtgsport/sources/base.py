@@ -43,6 +43,11 @@ class Context:
 
 
 class Source:
+    """One place prices, offers or leaflets come from.
+
+    The class attributes describe it in ``sources`` and in the admin area.
+    """
+
     name: ClassVar[str]
     chain: ClassVar[str]
     kind: ClassVar[str]  # "catalog" | "offers" | "leaflets"
@@ -51,13 +56,17 @@ class Source:
     description: ClassVar[str] = ""
 
     def fetch(self, ctx: Context) -> AsyncIterator[Record]:
+        """Yields everything the source has, up to ``ctx.limit`` records."""
         raise NotImplementedError
 
 
 class CatalogSource(Source):
+    """A source that delivers a chain's articles with today's prices."""
+
     kind = "catalog"
 
     def fetch(self, ctx: Context) -> AsyncIterator[Product]:
+        """Yields the chain's articles."""
         raise NotImplementedError
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
@@ -66,14 +75,20 @@ class CatalogSource(Source):
 
 
 class OfferSource(Source):
+    """A source that delivers a chain's promotions."""
+
     kind = "offers"
 
     def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        """Yields the chain's current and coming offers."""
         raise NotImplementedError
 
 
 class LeafletSource(Source):
+    """A source that delivers leaflets, and the offers printed in them where they are readable."""
+
     kind = "leaflets"
 
     def fetch(self, ctx: Context) -> AsyncIterator[Leaflet | Offer]:
+        """Yields the chain's current and coming leaflets."""
         raise NotImplementedError

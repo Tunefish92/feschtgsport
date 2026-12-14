@@ -19,6 +19,8 @@ SHOP = ReweShop("billa", "https://shop.billa.at", BILLA_FALLBACK)
 
 
 class BillaCatalog(ReweCatalog):
+    """Articles of the BILLA online shop."""
+
     name = "billa"
     chain = "billa"
     shop = SHOP
@@ -27,6 +29,8 @@ class BillaCatalog(ReweCatalog):
 
 
 class BillaOffers(ReweOffers):
+    """Articles on promotion in the BILLA online shop."""
+
     name = "billa-aktionen"
     chain = "billa"
     shop = SHOP
@@ -44,11 +48,14 @@ def leaflet_weeks(today: date) -> list[tuple[int, int, date]]:
 
 
 class _BillaLeaflets(LeafletSource):
+    """What the BILLA and BILLA PLUS leaflets have in common; they differ in the Publitas group and name."""
+
     group: str
     prefix: str
     label: str
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet | Offer]:
+        """Reads the leaflets of the weeks around today, whose addresses follow from week and province."""
         region = province_slug(ctx.plz)
         n = 0
         for year, week, thursday in leaflet_weeks(date.today()):
@@ -71,6 +78,8 @@ class _BillaLeaflets(LeafletSource):
 
 
 class BillaLeaflets(_BillaLeaflets):
+    """Leaflets of BILLA."""
+
     name = "billa-flugblatt"
     chain = "billa"
     group, prefix, label = "billa-at", "billa_fb", "BILLA"
@@ -79,6 +88,8 @@ class BillaLeaflets(_BillaLeaflets):
 
 
 class BillaPlusLeaflets(_BillaLeaflets):
+    """Leaflets of BILLA PLUS."""
+
     name = "billa-plus-flugblatt"
     chain = "billa-plus"
     group, prefix, label = "billa-plus", "billa_plus_fb", "BILLA PLUS"

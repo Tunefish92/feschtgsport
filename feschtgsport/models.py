@@ -42,6 +42,7 @@ class Product:
     raw: Optional[dict[str, Any]] = field(default=None, repr=False, compare=False)
 
     def as_dict(self, raw: bool = False) -> dict:
+        """The product as a plain dict; the shop's own data (``raw``) only when asked for."""
         d = asdict(self)
         if not raw:
             d.pop("raw")
@@ -100,6 +101,7 @@ class Offer:
         )
 
     def as_dict(self, raw: bool = False) -> dict:
+        """The offer as a plain dict; the shop's own data (``raw``) only when asked for."""
         d = asdict(self)
         if not raw:
             d.pop("raw")
@@ -126,6 +128,7 @@ class Leaflet:
     raw: Optional[dict[str, Any]] = field(default=None, repr=False, compare=False)
 
     def as_dict(self, raw: bool = False) -> dict:
+        """The leaflet as a plain dict; the publisher's own data (``raw``) only when asked for."""
         d = asdict(self)
         if not raw:
             d.pop("raw")

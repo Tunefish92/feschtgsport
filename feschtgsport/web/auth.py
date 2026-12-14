@@ -45,6 +45,11 @@ class Auth:
     """Checks the password, hands out the cookie and slows down guessing."""
 
     def __init__(self, password: Optional[str], folder: Path):
+        """Takes the admin password; without one nobody can log in.
+
+        The key for the login cookies depends on the password, so a new password ends
+        all logins. Its random part lies in ``folder``.
+        """
         self._password = (password or "").encode()
         self._key = hashlib.sha256(_random_key(folder) + self._password).digest() if self._password else b""
         self._failures: dict[str, list[float]] = {}

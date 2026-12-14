@@ -7,6 +7,8 @@ SHOP = ReweShop("penny", "https://www.penny.at", fallback_categories=[])
 
 
 class PennyCatalog(ReweCatalog):
+    """Articles of the PENNY website."""
+
     name = "penny"
     chain = "penny"
     shop = SHOP
@@ -16,6 +18,8 @@ class PennyCatalog(ReweCatalog):
 
 
 class PennyOffers(ReweOffers):
+    """Articles on promotion on the PENNY website."""
+
     name = "penny-aktionen"
     chain = "penny"
     shop = SHOP

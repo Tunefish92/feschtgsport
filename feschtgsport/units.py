@@ -106,6 +106,7 @@ def cents(value: Any) -> Optional[float]:
 
 
 def base_unit(unit: Optional[str]) -> Optional[tuple[str, float]]:
+    """The base unit for a unit and the factor to it, e.g. g gives ("kg", 0.001); None when unknown."""
     if not unit:
         return None
     return UNITS.get(unit.strip().lower().rstrip("."))
@@ -213,6 +214,7 @@ def to_day(value: Any) -> Optional[date]:
 
 
 def clean_text(text: Any) -> Optional[str]:
+    """Text without HTML tags and extra spaces; None when nothing is left."""
     if not isinstance(text, str):
         return None
     text = re.sub(r"<[^>]+>", " ", text)

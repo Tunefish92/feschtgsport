@@ -24,8 +24,10 @@ interface EditorProps {
 /** One schedule: on or off, weekdays and times of day. */
 function ScheduleEditor({ kind, value, next, onChange }: EditorProps) {
   const name = KIND_NAMES[kind];
+  /** Changes one of the start times. */
   const setTime = (index: number, time: string) =>
     onChange({ ...value, times: value.times.map((old, position) => (position === index ? time : old)) });
+  /** Adds a weekday to the schedule or takes it out. */
   const toggleDay = (day: number) =>
     onChange({
       ...value,

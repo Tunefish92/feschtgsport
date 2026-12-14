@@ -21,6 +21,7 @@ export function Preferences({ settings, save }: { settings: Settings; save: Save
   const [form, setForm] = useState(() => toForm(settings));
   const [saved, setSaved] = useState(false);
   const { busy, error, run } = useAction();
+  /** Puts changed values into the form; they are stored by the save bar. */
   const change = (values: Partial<typeof form>) => setForm({ ...form, ...values });
   const halfKeys = Boolean(form.marktguruApiKey.trim()) !== Boolean(form.marktguruClientKey.trim());
 

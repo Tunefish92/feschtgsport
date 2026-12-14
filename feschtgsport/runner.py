@@ -48,6 +48,7 @@ class Runner:
     """Owns the one background job and the schedules for articles, promotions and leaflets."""
 
     def __init__(self, db_path: str, http_factory: Callable[[], Http] = Http):
+        """Prepares a runner for one database; nothing starts until a job or the schedule does."""
         self.db_path = db_path
         self._http_factory = http_factory
         self._lock = threading.Lock()
@@ -250,6 +251,7 @@ class Clock:
     running job is done, so a long collection never swallows the next one."""
 
     def __init__(self) -> None:
+        """Starts without plans; the first look at the settings fills them in."""
         self.next_runs: dict[str, datetime] = {}
         self._plans: dict[str, settings.Schedule] = {}
         self._waiting: set[str] = set()

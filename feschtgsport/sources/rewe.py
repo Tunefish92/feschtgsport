@@ -56,6 +56,7 @@ _CATEGORY_LINK = re.compile(r'/kategorie/([a-z0-9][a-z0-9-]*-\d+)(?=["/?#])')
 # Parsing
 # ----------------------------------------------------------------------
 def _int(value) -> Optional[int]:
+    """A whole number from a number or text; None for anything else."""
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
@@ -66,6 +67,7 @@ def _int(value) -> Optional[int]:
 
 
 def parse_product(p: dict, chain: str, origin: str) -> Optional[Product]:
+    """One article of the REWE shop API as a product; None without a price (sold out)."""
     price = p.get("price") or {}
     regular = price.get("regular") or {}
     current = _int(regular.get("value"))
@@ -133,6 +135,7 @@ def parse_product(p: dict, chain: str, origin: str) -> Optional[Product]:
 
 
 def product_to_offer(prod: Product, source: str) -> Offer:
+    """A product on promotion as an offer; the jö price counts where there is one."""
     conditions = prod.promotion_text
     if prod.loyalty_price is not None:
         conditions = "; ".join(x for x in (conditions, "Preis mit jö") if x)
@@ -163,11 +166,15 @@ def product_to_offer(prod: Product, source: str) -> Offer:
 # Walking the shop
 # ----------------------------------------------------------------------
 class ReweShop:
+    """The product API that BILLA and PENNY share, for one of the two shops."""
+
     def __init__(self, chain: str, origin: str, fallback_categories: list[str]):
+        """Names the chain, the shop's address and the categories to use when its page is unreadable."""
         self.chain, self.origin, self.fallback = chain, origin, fallback_categories
         self.api = f"{origin}/api/product-discovery"
 
     async def top_categories(self, ctx: Context) -> list[str]:
+        """The main categories linked on the shop's page, else the built-in list."""
         try:
             html = await ctx.http.get_text(f"{self.origin}/kategorie", headers={"accept": "text/html"})
         except SourceError as exc:
@@ -177,6 +184,7 @@ class ReweShop:
         return found or list(self.fallback)
 
     async def children(self, ctx: Context, slug: str) -> list[str]:
+        """The categories directly below one; empty at the bottom."""
         data = await ctx.http.get_json(f"{self.api}/categories/{slug}/child-properties", ok=(400, 404))
         if not isinstance(data, list):
             return []
@@ -194,6 +202,11 @@ class ReweShop:
     async def category_products(
         self, ctx: Context, slug: str, params: Optional[dict] = None, depth: int = 0
     ) -> AsyncIterator[dict]:
+        """Yields the raw articles of a category.
+
+        The API stops after a fixed number of results, so a category larger than that is
+        read through its children.
+        """
         page, seen = 0, 0
         while True:
             data = await ctx.http.get_json(
@@ -231,6 +244,7 @@ class ReweShop:
                 return
 
     async def crawl(self, ctx: Context, params: Optional[dict] = None) -> AsyncIterator[dict]:
+        """Yields every raw article of all categories once."""
         seen: set[str] = set()
         leaves = await self.leaf_categories(ctx)
         if not leaves:
@@ -244,6 +258,7 @@ class ReweShop:
                     yield p
 
     async def search(self, ctx: Context, term: str, limit: int) -> list[dict]:
+        """The raw results for a search text, at most ``limit``."""
         out: list[dict] = []
         offset = 0
         while len(out) < limit:
@@ -259,9 +274,12 @@ class ReweShop:
 
 
 class ReweCatalog(CatalogSource):
+    """Articles of a shop with the REWE API; subclasses name the shop."""
+
     shop: ReweShop
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
+        """Yields the articles of all categories."""
         n = 0
         async for raw in self.shop.crawl(ctx):
             prod = parse_product(raw, self.chain, self.shop.origin)
@@ -272,6 +290,7 @@ class ReweCatalog(CatalogSource):
                     return
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches the shop for a text."""
         return [
             p
             for raw in await self.shop.search(ctx, query, limit)
@@ -280,9 +299,12 @@ class ReweCatalog(CatalogSource):
 
 
 class ReweOffers(OfferSource):
+    """Promotions of a shop with the REWE API; subclasses name the shop."""
+
     shop: ReweShop
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        """Yields the articles with a lower price or a jö price."""
         n = 0
         async for raw in self.shop.crawl(ctx, params={"inPromotion": "true"}):
             prod = parse_product(raw, self.chain, self.shop.origin)

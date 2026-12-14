@@ -42,7 +42,9 @@ export function PriceChart({ history, until }: { history: PricePoint[]; until: s
   const yTicks = priceTicks(Math.min(...prices), Math.max(...prices));
   const [bottom, top] = [yTicks[0], yTicks[yTicks.length - 1]];
   const inner = { width: width - MARGIN.left - MARGIN.right, height: HEIGHT - MARGIN.top - MARGIN.bottom };
+  /** Horizontal position of a point in time. */
   const x = (time: number) => MARGIN.left + ((time - start) / (end - start)) * inner.width;
+  /** Vertical position of a price. */
   const y = (price: number) => MARGIN.top + (1 - (price - bottom) / (top - bottom)) * inner.height;
   const line = spans
     .map((span, index) => {

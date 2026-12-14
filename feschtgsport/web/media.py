@@ -71,6 +71,7 @@ class Media:
     """Fetches leaflet pictures for the page."""
 
     def __init__(self, folder: Path, transport: Optional[httpx.AsyncBaseTransport] = None):
+        """Keeps covers below ``folder``; tests pass a transport with prepared answers."""
         self._covers = folder / "covers"
         self._transport = transport
         self._client: Optional[httpx.AsyncClient] = None

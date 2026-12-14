@@ -33,12 +33,14 @@ def _amount(value: Any) -> Optional[float]:
 
 
 def _image(path: Optional[str]) -> Optional[str]:
+    """The full address of a picture, which the API often gives without the host."""
     if not path:
         return None
     return path if path.startswith("http") else CDN + ("" if path.startswith("/") else "/") + path
 
 
 def parse_card(card: dict) -> Optional[Product]:
+    """A product card of the category API as a product, or None without id, name or price."""
     pid = card.get("productId") or card.get("id")
     name = card.get("name") or card.get("productName")
     prices = card.get("prices") or {}
@@ -70,6 +72,7 @@ def parse_card(card: dict) -> Optional[Product]:
 
 
 def parse_search_product(p: dict) -> Optional[Product]:
+    """A search result as a product, or None without id, name or price."""
     pid, name = p.get("productId"), p.get("productName")
     price = _amount(p.get("price"))
     if not pid or not name or price is None:
@@ -93,6 +96,8 @@ def parse_search_product(p: dict) -> Optional[Product]:
 
 
 class GurkerlOffers(OfferSource):
+    """Articles on sale at Gurkerl.at."""
+
     name = "gurkerl-aktionen"
     chain = "gurkerl"
     status = "experimental"
@@ -100,6 +105,7 @@ class GurkerlOffers(OfferSource):
     description = "Every Gurkerl.at article on sale, with its sale end date."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        """Collects the ids of all articles on sale, then reads their cards in groups."""
         ids: list[int] = []
         page = 0
         while True:
@@ -174,6 +180,7 @@ class GurkerlSearch(CatalogSource):
     ]
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
+        """Searches for the configured terms and everyday words; gives up after three failures in a row."""
         n, seen, failures = 0, set(), 0
         for term in dict.fromkeys([*ctx.terms, *self.SWEEP]):
             try:
@@ -193,6 +200,7 @@ class GurkerlSearch(CatalogSource):
                         return
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches the shop for a text."""
         data = await ctx.http.get_json(
             f"{ORIGIN}/services/frontend-service/search-metadata",
             headers=HEADERS,

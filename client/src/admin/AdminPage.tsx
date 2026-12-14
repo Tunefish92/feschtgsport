@@ -42,6 +42,7 @@ function SignedIn({ tab, onLogout }: { tab: string; onLogout: () => void }) {
   const error = job.error ?? settings.error;
   const expired = error instanceof ApiError && error.status === 401;
   const current = settings.data;
+  /** Shows a new state of the running job at once, without waiting for the next poll. */
   const onState = (state: JobState) => job.set(state);
   return (
     <>

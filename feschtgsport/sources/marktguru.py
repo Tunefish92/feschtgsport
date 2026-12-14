@@ -151,6 +151,7 @@ GROCERY_INDUSTRIES = {
 
 
 def chain_slug(advertiser: Optional[str]) -> str:
+    """Our name for an advertiser: the known chain, else its name in lower case with hyphens."""
     name = (advertiser or "").lower()
     for pattern, slug in CHAINS:
         if re.search(pattern, name):
@@ -162,6 +163,7 @@ def chain_slug(advertiser: Optional[str]) -> str:
 
 
 def extract_keys(html: str) -> Optional[tuple[str, str]]:
+    """The API key and client key the marktguru page carries, or None when it has none."""
     for block in re.findall(
         r'<script[^>]*type=["\']application/json["\'][^>]*>(.*?)</script>', html or "", re.S | re.I
     ):
@@ -180,6 +182,7 @@ def extract_keys(html: str) -> Optional[tuple[str, str]]:
 
 
 def parse_offer(raw: dict) -> Optional[Offer]:
+    """One search result as an offer, or None when it is incomplete or not from a grocer."""
     oid = raw.get("id")
     product = (raw.get("product") or {}).get("name")
     brand = (raw.get("brand") or {}).get("name")
@@ -239,6 +242,8 @@ def parse_offer(raw: dict) -> Optional[Offer]:
 
 
 class MarktguruOffers(OfferSource):
+    """Offers of all chains' leaflets near the postcode, read by marktguru."""
+
     name = "marktguru"
     chain = "*"
     kind = "leaflets"  # offers printed in the leaflets, not from a chain's own API
@@ -246,6 +251,7 @@ class MarktguruOffers(OfferSource):
     description = "Leaflet offers of all Austrian chains near your postcode, incl. ADEG, Nah&Frisch, Metro."
 
     def __init__(self) -> None:
+        """Starts without keys; the first search reads them from the page."""
         self._keys: Optional[tuple[str, str]] = None
 
     async def keys(self, ctx: Context, refresh: bool = False) -> tuple[str, str]:
@@ -263,6 +269,7 @@ class MarktguruOffers(OfferSource):
         return keys
 
     async def search(self, ctx: Context, term: str, limit: int = MAX_PER_TERM) -> list[dict]:
+        """The raw results for a term; when the keys have changed they are read again once."""
         api_key, client_key = await self.keys(ctx)
         out, offset = [], 0
         while offset < limit:
@@ -287,6 +294,7 @@ class MarktguruOffers(OfferSource):
         return out
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        """Searches for the configured terms and everyday words and yields each offer once."""
         seen: set[str] = set()
         n = failures = 0
         for term in list(dict.fromkeys([*ctx.terms, *SWEEP])):

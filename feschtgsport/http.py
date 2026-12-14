@@ -46,12 +46,20 @@ class SourceError(Exception):
     """A chain's API failed in a way retrying does not fix."""
 
     def __init__(self, message: str, status: Optional[int] = None):
+        """Keeps the HTTP status next to the message, or None when there was no answer."""
         super().__init__(message)
         self.status = status
 
 
 class Http:
+    """The one HTTP client all sources share.
+
+    It asks each host one request at a time with a gap in between, tries again after
+    errors that pass, and counts the requests.
+    """
+
     def __init__(self, transport: Optional[httpx.AsyncBaseTransport] = None, timeout: float = 30.0):
+        """Opens the client; tests pass a transport with prepared answers, which also turns all waiting off."""
         http2 = transport is None and importlib.util.find_spec("h2") is not None
         self._mocked = transport is not None
         self.client = httpx.AsyncClient(
@@ -63,14 +71,17 @@ class Http:
         self.requests = 0
 
     async def close(self) -> None:
+        """Closes the connections of both clients."""
         await self.client.aclose()
         if self._curl:
             await self._curl.close()
 
     async def __aenter__(self) -> "Http":
+        """Returns the client itself, for ``async with``."""
         return self
 
     async def __aexit__(self, *exc) -> None:
+        """Closes the client at the end of ``async with``."""
         await self.close()
 
     # ------------------------------------------------------------------
@@ -107,6 +118,11 @@ class Http:
         ok: tuple[int, ...] = (),
         impersonate: bool = False,
     ) -> Optional[str]:
+        """Fetches a page as text, waiting for the host's gap and trying again when it is busy.
+
+        Status codes listed in ``ok`` give None instead of a SourceError. ``impersonate``
+        sends the request with a browser's TLS fingerprint where curl_cffi is installed.
+        """
         host = _host(url)
         lock = self._locks.setdefault(host, asyncio.Lock())
         async with lock:  # one request at a time per host, with a gap
@@ -150,10 +166,12 @@ class Http:
 
     # ------------------------------------------------------------------
     async def _wait(self, seconds: float) -> None:
+        """Pauses before another try; does nothing in tests."""
         if not self._mocked:  # tests run against a fake transport and need not wait
             await asyncio.sleep(seconds)
 
     async def _pace(self, host: str) -> None:
+        """Waits until the host's gap since the last request is over, and counts the request."""
         gap = HOST_GAP.get(host, DEFAULT_GAP)
         wait = gap - (time.monotonic() - self._last.get(host, 0.0))
         if wait > 0 and not self._mocked:
@@ -165,6 +183,7 @@ class Http:
             counter[0] += 1
 
     async def _send(self, url, params, headers, impersonate) -> tuple[int, str, Optional[float]]:
+        """Sends one request and returns status, text and the seconds the server asks to wait."""
         if impersonate and not self._mocked:
             curl = self._curl_session()
             if curl is not None:
@@ -174,6 +193,7 @@ class Http:
         return r.status_code, r.text, _retry_after(r.headers.get("retry-after"))
 
     def _curl_session(self):
+        """The curl_cffi session, opened on first use, or None when the package is missing."""
         if self._curl is None:
             try:
                 from curl_cffi.requests import AsyncSession
@@ -186,10 +206,12 @@ class Http:
 
 
 def _host(url: str) -> str:
+    """The host a URL belongs to, as the key for gaps and locks."""
     return urlsplit(url).hostname or url
 
 
 def _retry_after(value: Optional[str]) -> Optional[float]:
+    """The seconds of a Retry-After header; None when it is missing or a date."""
     try:
         return float(value) if value else None
     except ValueError:

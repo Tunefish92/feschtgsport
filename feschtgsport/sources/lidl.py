@@ -111,12 +111,14 @@ SWEEP = [
 # Search API
 # ----------------------------------------------------------------------
 def _price_block(block: Any) -> dict:
+    """The dict that holds the price, whether it is nested once more or not; empty for anything else."""
     if isinstance(block, dict) and isinstance(block.get("price"), dict):
         return block["price"]
     return block if isinstance(block, dict) else {}
 
 
 def _default_region(data: dict) -> Optional[str]:
+    """The price region marked as default, else the first one."""
     regions = data.get("regionsV2") or {}
     for key, region in regions.items():
         if isinstance(region, dict) and region.get("isDefault"):
@@ -126,6 +128,7 @@ def _default_region(data: dict) -> Optional[str]:
 
 
 def parse_search_item(item: dict) -> Optional[Product]:
+    """One search result as a product, or None without title, number or price."""
     data = ((item.get("gridbox") or {}).get("data")) or item.get("data") or item
     title = units.clean_text(data.get("fullTitle") or data.get("title"))
     path = data.get("canonicalUrl") or data.get("canonicalPath") or ""
@@ -179,6 +182,7 @@ def parse_search_item(item: dict) -> Optional[Product]:
 
 
 async def search_pages(ctx: Context, query: str, limit: int) -> AsyncIterator[dict]:
+    """Yields the raw results of a search, page by page, up to ``limit``."""
     offset = 0
     while offset < limit:
         data = await ctx.http.get_json(
@@ -204,6 +208,8 @@ async def search_pages(ctx: Context, query: str, limit: int) -> AsyncIterator[di
 
 
 class LidlCatalog(CatalogSource):
+    """Articles found by searching lidl.at."""
+
     name = "lidl"
     chain = "lidl"
     status = "experimental"
@@ -211,6 +217,7 @@ class LidlCatalog(CatalogSource):
     description = "LIDL articles found by a sweep of everyday search terms (LIDL has no full online listing)."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
+        """Searches for the configured terms and everyday words and yields each article once."""
         n, seen, failures = 0, set(), 0
         for term in dict.fromkeys([*ctx.terms, *SWEEP]):
             try:
@@ -230,6 +237,7 @@ class LidlCatalog(CatalogSource):
                     raise  # the API is down or has changed: stop instead of trying every term
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches lidl.at for a text."""
         out = []
         async for item in search_pages(ctx, query, limit):
             if p := parse_search_item(item):
@@ -255,6 +263,7 @@ def pick_store(stores: list[dict], plz: str, wanted: Optional[str] = None) -> Op
 
 
 def parse_lidlplus_offer(o: dict, store: dict) -> Optional[Offer]:
+    """One offer of the Lidl Plus app, or None without title or id."""
     title = units.clean_text(o.get("title"))
     if not title or not o.get("id"):
         return None
@@ -289,6 +298,8 @@ def parse_lidlplus_offer(o: dict, store: dict) -> Optional[Offer]:
 
 
 class LidlPlusOffers(OfferSource):
+    """This week's offers of one Lidl store."""
+
     name = "lidl-plus"
     chain = "lidl"
     endpoint = "offers.lidlplus.com/app/api/v4/AT/{store}/offers"
@@ -298,6 +309,7 @@ class LidlPlusOffers(OfferSource):
     )
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        """Picks the store for the postcode (or the configured one) and yields its offers."""
         stores = await ctx.http.get_json(STORES, headers=APP_HEADERS, impersonate=True)
         store = pick_store(stores if isinstance(stores, list) else [], ctx.plz, ctx.lidl_store)
         if not store:
@@ -318,6 +330,7 @@ class LidlPlusOffers(OfferSource):
 # Leaflets
 # ----------------------------------------------------------------------
 def _walk(obj: Any):
+    """Yields every dict inside nested JSON, the outermost first."""
     if isinstance(obj, dict):
         yield obj
         for v in obj.values():
@@ -368,12 +381,15 @@ def flyer_pages(data: Any) -> list[str]:
 
 
 class LidlLeaflets(LeafletSource):
+    """Leaflets of Lidl."""
+
     name = "lidl-flugblatt"
     chain = "lidl"
     endpoint = "endpoints.leaflets.schwarz/v4/overview + /v4/flyer"
     description = "LIDL Austria leaflets (current and upcoming) with page images and PDF links."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
+        """Yields the leaflets that are not over yet; one with unreadable pages comes without pictures."""
         data = await ctx.http.get_json(LEAFLETS, params={"region_id": 0, "client_locale": "lidl/de-AT"}, ok=(400, 404))
         today = date.today()
         for leaflet in parse_overview(data):

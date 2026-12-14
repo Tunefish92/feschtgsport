@@ -8,12 +8,15 @@ export interface Call {
   headers: Record<string, string>;
 }
 
+/** A fixed answer, or one worked out from the call. */
 type Answer = unknown | ((call: Call) => unknown);
 
 /** An answer with a status other than 200. */
 export class Refusal {
   readonly status: number;
   readonly detail: string;
+
+  /** Takes the HTTP status and the error code the real server would send. */
   constructor(status: number, detail: string) {
     this.status = status;
     this.detail = detail;

@@ -34,6 +34,7 @@ FLIPBOOK = re.compile(r"https://katalog\.hofer\.at/flipbook_kw(\d+)_(\d+)_(\d+)"
 
 
 def parse_product(p: dict) -> Optional[Product]:
+    """One article of the app's API as a product, or None without number, name or price."""
     price = p.get("price") or {}
     amount = price.get("amount")
     sku = str(p.get("sku") or "")
@@ -71,6 +72,7 @@ def parse_product(p: dict) -> Optional[Product]:
 
 
 async def product_pages(ctx: Context, params: dict, limit: Optional[int] = None) -> AsyncIterator[dict]:
+    """Yields the raw articles of a product search, page by page."""
     offset = 0
     while True:
         data = await ctx.http.get_json(
@@ -86,12 +88,15 @@ async def product_pages(ctx: Context, params: dict, limit: Optional[int] = None)
 
 
 class HoferCatalog(CatalogSource):
+    """Articles HOFER shows in its app."""
+
     name = "hofer"
     chain = "hofer"
     endpoint = "asl.api.hofer.at/commerce/v3/product-search"
     description = "HOFER assortment with today's prices, from the HOFER app's API."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
+        """Yields every article of the search without a search text, each once."""
         n, seen = 0, set()
         async for raw in product_pages(ctx, {}):
             prod = parse_product(raw)
@@ -103,6 +108,7 @@ class HoferCatalog(CatalogSource):
                     return
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
+        """Searches the app's articles for a text."""
         out = []
         async for raw in product_pages(ctx, {"q": query}, limit=limit):
             if p := parse_product(raw):
@@ -111,6 +117,7 @@ class HoferCatalog(CatalogSource):
 
 
 def parse_promotion_tree(data: dict) -> list[dict]:
+    """The promotion weeks with their key, first day and themes."""
     promotions = ((data or {}).get("data") or {}).get("promotions") or []
     return [
         {
@@ -124,12 +131,15 @@ def parse_promotion_tree(data: dict) -> list[dict]:
 
 
 class HoferOffers(OfferSource):
+    """HOFER's weekly promotions."""
+
     name = "hofer-aktionen"
     chain = "hofer"
     endpoint = "asl.api.hofer.at/commerce/v2/promotion-tree + product-search?promotionKey"
     description = "HOFER promotions of the current and coming weeks, with prices before they start."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Offer]:
+        """Yields the articles of every promotion week the app lists."""
         weeks = parse_promotion_tree(await ctx.http.get_json(f"{BASE}/v2/promotion-tree"))
         n = 0
         for week in weeks:
@@ -171,12 +181,15 @@ def flipbooks(cms: dict) -> list[tuple[str, int, int]]:
 
 
 class HoferLeaflets(LeafletSource):
+    """Leaflets of HOFER."""
+
     name = "hofer-flugblatt"
     chain = "hofer"
     endpoint = "publish.prod.emea.cms.aldi.cx + katalog.hofer.at (Publitas)"
     description = "HOFER leaflets (current and next week) with page images."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet | Offer]:
+        """Reads the leaflets hofer.at links to and leaves out weeks that are over."""
         cms = await ctx.http.get_json(CMS, ok=(404,))
         today = date.today()
         n = 0

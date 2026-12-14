@@ -46,12 +46,18 @@ URL_PREFIX = {
 
 
 def items(path: str) -> Iterator[dict]:
+    """Yields the articles of an export; both a bare JSON array and one under "items" are accepted."""
     with open(path, "rb") as fh:
         data = json.load(fh)
     yield from data if isinstance(data, list) else data.get("items", [])
 
 
 def import_file(store: Store, path: str, chains: Optional[set[str]] = None) -> dict[str, int]:
+    """Writes the price histories of an export into the database, in one transaction.
+
+    Only the given chains are read (all known ones when none are given). Prices that
+    are already stored for a day stay. Returns the number of articles per chain.
+    """
     counts: dict[str, int] = {}
     with store.db:
         for item in items(path):

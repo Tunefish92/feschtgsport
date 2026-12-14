@@ -41,4 +41,5 @@ def province_slug(plz: Optional[str]) -> str:
 
 
 def province_name(plz: Optional[str]) -> str:
+    """The German name of the province a postcode lies in."""
     return PROVINCES[province_slug(plz)]
