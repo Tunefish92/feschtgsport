@@ -1,0 +1,13 @@
+# Everything is left out except what the image is built from.
+*
+!client/
+!feschtgsport/
+!pyproject.toml
+!README.md
+!LICENSE
+!docker-entrypoint.sh
+client/node_modules/
+client/public/swagger/
+client/public/pdfjs/
+feschtgsport/web/dist/
+**/__pycache__/

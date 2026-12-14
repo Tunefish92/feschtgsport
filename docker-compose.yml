@@ -1,22 +1,31 @@
 services:
-  # collects prices, offers and leaflets once at start, then every day at FESCHTGSPORT_AT
-  collector:
+  feschtgsport:
+    # `docker compose up -d --build` builds the image from this checkout.
+    image: ${FESCHTGSPORT_IMAGE:-ghcr.io/tunefish92/feschtgsport:latest}
     build: .
-    container_name: feschtgsport-collector
-    command: ["feschtgsport", "schedule", "--now"]
+    container_name: feschtgsport
     restart: unless-stopped
-    env_file: .env
-    volumes:
-      - ./data:/data
-
-  # the web view: http://<server>:8080
-  web:
-    build: .
-    container_name: feschtgsport-web
-    command: ["feschtgsport", "serve", "--port", "8080"]
-    restart: unless-stopped
-    env_file: .env
+    # The admin password (FESCHTGSPORT_ADMIN_PASSWORD) comes from admin.env, passed on exactly as
+    # written ("raw"), so "$", "#" and quotes survive. Needs Docker Compose 2.30 or newer.
+    # Without the file the admin area is switched off; everything else works.
+    env_file:
+      - path: admin.env
+        required: false
+        format: raw
+    environment:
+      # Owner of the data folder on the host; the app runs as this user.
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      # The time zone the schedules are meant in.
+      TZ: ${TZ:-Europe/Vienna}
+      # Start values. What is saved in the admin area counts more.
+      FESCHTGSPORT_PLZ: ${FESCHTGSPORT_PLZ:-1010}
+      FESCHTGSPORT_AT: ${FESCHTGSPORT_AT:-06:15}
     ports:
-      - "8080:8080"
+      # Keep it in your home network: everyone who reaches the port can read leaflets and prices.
+      - "${WEB_PORT:-8080}:8080"
     volumes:
-      - ./data:/data
+      # Database, small leaflet covers and the key that signs the admin login.
+      - ${FESCHTGSPORT_DATA:-./data}:/data
+    security_opt:
+      - no-new-privileges:true
