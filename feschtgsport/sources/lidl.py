@@ -212,7 +212,6 @@ class LidlCatalog(CatalogSource):
 
     name = "lidl"
     chain = "lidl"
-    status = "experimental"
     endpoint = "www.lidl.at/q/api/search"
     description = "LIDL articles found by a sweep of everyday search terms (LIDL has no full online listing)."
 

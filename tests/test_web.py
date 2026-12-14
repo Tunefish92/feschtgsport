@@ -360,7 +360,7 @@ def test_settings_are_saved(admin):
 
 def test_sources_and_runs(admin):
     sources = {source["name"]: source for source in admin.get("/api/admin/sources").json()}
-    assert sources["billa"]["enabled"] and sources["billa"]["lastRun"] is None and sources["penny"]["experimental"]
+    assert sources["billa"]["enabled"] and sources["billa"]["lastRun"] is None and sources["mueller"]["experimental"]
     admin.put("/api/admin/settings", json={"disabledSources": ["penny"]})
     sources = {source["name"]: source for source in admin.get("/api/admin/sources").json()}
     assert not sources["penny"]["enabled"]

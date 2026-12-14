@@ -100,7 +100,6 @@ class GurkerlOffers(OfferSource):
 
     name = "gurkerl-aktionen"
     chain = "gurkerl"
-    status = "experimental"
     endpoint = "www.gurkerl.at/api/v1/categories/sales"
     description = "Every Gurkerl.at article on sale, with its sale end date."
 
@@ -156,7 +155,6 @@ class GurkerlSearch(CatalogSource):
 
     name = "gurkerl"
     chain = "gurkerl"
-    status = "experimental"
     endpoint = "www.gurkerl.at/services/frontend-service/search-metadata"
     description = "Gurkerl.at articles found by a sweep of everyday search terms."
 

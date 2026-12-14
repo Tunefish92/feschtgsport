@@ -274,7 +274,6 @@ class BipaCatalog(CatalogSource):
 
     name = "bipa"
     chain = "bipa"
-    status = "experimental"
     endpoint = "Salesforce Shopper Search API (bipa.at, guest token)"
     description = "BIPA assortment with today's prices; promotions come out as offers too."
 

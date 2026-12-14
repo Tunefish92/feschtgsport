@@ -108,6 +108,5 @@ class MpreisLeaflets(_Brochures):
     name = "mpreis-flugblatt"
     chain = "mpreis"
     brand, label = "mpreis", "MPREIS"
-    status = "experimental"  # same server as T&G; the MPREIS path is inferred
     endpoint = "brochures.mpreis.at/flugblatt/mpreis"
     description = "MPREIS leaflets for your region, with page images."
