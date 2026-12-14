@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -36,18 +36,37 @@ from feschtgsport.storage import Store, default_path
 STATIC = Path(__file__).parent / "static"
 
 CHAIN_NAMES = {
-    "billa": "BILLA", "billa-plus": "BILLA PLUS", "spar": "SPAR", "hofer": "HOFER", "lidl": "LIDL",
-    "penny": "PENNY", "mpreis": "MPREIS", "tundg": "T&G", "mueller": "Müller", "bipa": "BIPA", "dm": "dm",
-    "gurkerl": "Gurkerl", "adeg": "ADEG", "nahundfrisch": "Nah&Frisch", "unimarkt": "Unimarkt",
-    "metro": "METRO", "norma": "NORMA", "sutterluety": "Sutterlüty", "kastner": "Kastner",
-    "transgourmet": "Transgourmet", "etsan": "ETSAN", "denns": "denn's",
+    "billa": "BILLA",
+    "billa-plus": "BILLA PLUS",
+    "spar": "SPAR",
+    "hofer": "HOFER",
+    "lidl": "LIDL",
+    "penny": "PENNY",
+    "mpreis": "MPREIS",
+    "tundg": "T&G",
+    "mueller": "Müller",
+    "bipa": "BIPA",
+    "dm": "dm",
+    "gurkerl": "Gurkerl",
+    "adeg": "ADEG",
+    "nahundfrisch": "Nah&Frisch",
+    "unimarkt": "Unimarkt",
+    "metro": "METRO",
+    "norma": "NORMA",
+    "sutterluety": "Sutterlüty",
+    "kastner": "Kastner",
+    "transgourmet": "Transgourmet",
+    "etsan": "ETSAN",
+    "denns": "denn's",
 }
 
 
 REGION_NAMES = {**PROVINCES, "osttirol": "Osttirol"}
 MAX_PDF = 250 * 1024 * 1024
-FAVICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M4 9l9-6h15v26H13l-9-6z" '
-           'fill="#FFD23F"/><circle cx="10" cy="16" r="2.5" fill="#1F2A2E"/></svg>')
+FAVICON = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M4 9l9-6h15v26H13l-9-6z" '
+    'fill="#FFD23F"/><circle cx="10" cy="16" r="2.5" fill="#1F2A2E"/></svg>'
+)
 
 
 def chain_name(slug: str) -> str:
@@ -55,11 +74,11 @@ def chain_name(slug: str) -> str:
 
 
 def display_title(title: str, chain: str) -> str:
-    """"BILLA PLUS Flugblatt KW 51" under a BILLA PLUS heading reads "Flugblatt KW 51"."""
+    """ "BILLA PLUS Flugblatt KW 51" under a BILLA PLUS heading reads "Flugblatt KW 51"."""
     name = chain_name(chain)
     for prefix in (name, name.replace("&", " & "), chain):
         if title.lower().startswith(prefix.lower()):
-            rest = re.sub(r"^[\s:–-]+", "", title[len(prefix):])
+            rest = re.sub(r"^[\s:–-]+", "", title[len(prefix) :])
             if rest:
                 return rest[0].upper() + rest[1:]
     return title
@@ -67,6 +86,7 @@ def display_title(title: str, chain: str) -> str:
 
 def render_cover(pdf_path: str, target: Path) -> None:
     import pypdfium2
+
     pdf = pypdfium2.PdfDocument(pdf_path)
     try:
         page = pdf[0]
@@ -96,17 +116,28 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     def store() -> Store:
         return Store(path)
 
+    def store_session():
+        """Provide a request-scoped SQLite store and always close it afterward."""
+        session = store()
+        try:
+            yield session
+        finally:
+            session.close()
+
     @app.get("/", include_in_schema=False)
     def index():
         return FileResponse(STATIC / "index.html", headers={"cache-control": "no-cache"})
 
     @app.get("/api/leaflets")
-    def leaflets(chain: Optional[str] = None):
-        s = store()
+    def leaflets(chain: Optional[str] = None, s: Store = Depends(store_session)):
         today = date.today()
         rows = s.current_leaflets(chain, today)
-        counts = {(r["source"], r["leaflet_id"]): r["n"] for r in s.db.execute(
-            "SELECT source, leaflet_id, COUNT(*) n FROM offers WHERE leaflet_id IS NOT NULL GROUP BY 1, 2")}
+        counts = {
+            (r["source"], r["leaflet_id"]): r["n"]
+            for r in s.db.execute(
+                "SELECT source, leaflet_id, COUNT(*) n FROM offers WHERE leaflet_id IS NOT NULL GROUP BY 1, 2"
+            )
+        }
         out = []
         for r in rows:
             images = json.loads(r["page_images"]) if r["page_images"] else []
@@ -114,39 +145,54 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             cover = r["cover"]
             if not cover and r["pdf_url"]:
                 cover = f"/api/cover/{r['source']}/{r['id']}"
-            out.append({
-                "source": r["source"], "id": r["id"], "chain": r["chain"], "chainName": chain_name(r["chain"]),
-                "title": display_title(r["title"], r["chain"]), "fullTitle": r["title"],
-                "validFrom": r["valid_from"], "validTo": r["valid_to"],
-                "upcoming": bool(starts and starts > today), "url": r["url"], "pdf": bool(r["pdf_url"]),
-                "pages": r["pages"] or (len(images) or None), "cover": cover, "pageImages": images,
-                "region": REGION_NAMES.get(r["region"] or "", r["region"]),
-                "offers": counts.get((r["source"], r["id"]), 0),
-                "isNew": r["first_seen"] >= (today - timedelta(days=1)).isoformat(),
-            })
-        s.close()
-        out.sort(key=lambda l: (l["upcoming"], l["chainName"].lower(), l["validFrom"] or ""))
+            out.append(
+                {
+                    "source": r["source"],
+                    "id": r["id"],
+                    "chain": r["chain"],
+                    "chainName": chain_name(r["chain"]),
+                    "title": display_title(r["title"], r["chain"]),
+                    "fullTitle": r["title"],
+                    "validFrom": r["valid_from"],
+                    "validTo": r["valid_to"],
+                    "upcoming": bool(starts and starts > today),
+                    "url": r["url"],
+                    "pdf": bool(r["pdf_url"]),
+                    "pages": r["pages"] or (len(images) or None),
+                    "cover": cover,
+                    "pageImages": images,
+                    "region": REGION_NAMES.get(r["region"] or "", r["region"]),
+                    "offers": counts.get((r["source"], r["id"]), 0),
+                    "isNew": r["first_seen"] >= (today - timedelta(days=1)).isoformat(),
+                }
+            )
+        out.sort(
+            key=lambda leaflet: (
+                leaflet["upcoming"],
+                leaflet["chainName"].lower(),
+                leaflet["validFrom"] or "",
+            )
+        )
         return {"today": today.isoformat(), "leaflets": out}
 
     @app.get("/api/leaflets/{source}/{lid}/offers")
-    def leaflet_offers(source: str, lid: str):
-        s = store()
+    def leaflet_offers(source: str, lid: str, s: Store = Depends(store_session)):
         rows = [dict(r) for r in s.leaflet_offers(source, lid)]
-        s.close()
         return {"offers": rows}
 
     @app.get("/api/offers")
-    def offers(q: Optional[str] = None, chain: Optional[str] = None, limit: int = Query(200, le=1000)):
-        s = store()
+    def offers(
+        q: Optional[str] = None,
+        chain: Optional[str] = None,
+        limit: int = Query(200, le=1000),
+        s: Store = Depends(store_session),
+    ):
         rows = [{**dict(r), "chainName": chain_name(r["chain"])} for r in s.current_offers(q, chain, limit=limit)]
-        s.close()
         return {"offers": rows}
 
     @app.get("/api/chains")
-    def chains():
-        s = store()
+    def chains(s: Store = Depends(store_session)):
         out = [{"slug": c, "name": chain_name(c)} for c in s.chains()]
-        s.close()
         return {"chains": out}
 
     async def relay(url: str, media_type: str, max_age: int) -> StreamingResponse:
@@ -163,36 +209,30 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
                     yield chunk
             finally:
                 await upstream.aclose()
+
         headers = {"cache-control": f"public, max-age={max_age}"}
         if upstream.headers.get("content-length"):
             headers["content-length"] = upstream.headers["content-length"]
-        return StreamingResponse(body(), media_type=upstream.headers.get("content-type", media_type),
-                                 headers=headers)
+        return StreamingResponse(body(), media_type=upstream.headers.get("content-type", media_type), headers=headers)
 
     @app.get("/api/pdf/{source}/{lid}")
-    async def pdf(source: str, lid: str):
-        s = store()
+    async def pdf(source: str, lid: str, s: Store = Depends(store_session)):
         row = s.leaflet(source, lid)
-        s.close()
         if not row or not row["pdf_url"]:
             raise HTTPException(404, "this leaflet has no PDF")
         return await relay(row["pdf_url"], "application/pdf", 86400)
 
     @app.get("/api/page/{source}/{lid}/{n}")
-    async def page(source: str, lid: str, n: int):
-        s = store()
+    async def page(source: str, lid: str, n: int, s: Store = Depends(store_session)):
         row = s.leaflet(source, lid)
-        s.close()
         images = json.loads(row["page_images"]) if row and row["page_images"] else []
         if not 0 <= n < len(images):
             raise HTTPException(404, "no such page")
         return await relay(images[n], "image/jpeg", 7 * 86400)
 
     @app.get("/api/cover/{source}/{lid}")
-    async def cover(source: str, lid: str):
-        s = store()
+    async def cover(source: str, lid: str, s: Store = Depends(store_session)):
         row = s.leaflet(source, lid)
-        s.close()
         if not row or not row["pdf_url"]:
             raise HTTPException(404, "this leaflet has no PDF")
         key = hashlib.sha1(row["pdf_url"].encode()).hexdigest()

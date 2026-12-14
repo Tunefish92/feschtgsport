@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "pyflakes"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pyflakes", "ruff>=0.14"]
 
 [project.scripts]
 feschtgsport = "feschtgsport.cli:main"
@@ -35,3 +35,15 @@ include = ["feschtgsport*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["B008", "E501", "E741"]

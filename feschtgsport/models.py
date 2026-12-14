@@ -17,19 +17,21 @@ from typing import Any, Optional
 
 @dataclass
 class Product:
-    chain: str                      # "billa", "spar", ...
-    id: str                         # the chain's own article id
+    """Describe one article and its current price for SQLite and API output."""
+
+    chain: str  # "billa", "spar", ...
+    id: str  # the chain's own article id
     name: str
-    price: Optional[float]          # what you pay today (promotion price if one runs)
+    price: Optional[float]  # what you pay today (promotion price if one runs)
     brand: Optional[str] = None
-    regular_price: Optional[float] = None   # price without the promotion, when one runs
-    loyalty_price: Optional[float] = None   # jö / Lidl Plus / app price, when lower
-    unit_price: Optional[float] = None      # per kg, l or stk
-    unit: Optional[str] = None              # "kg", "l" or "stk"
-    quantity: Optional[float] = None        # package size in `unit`
-    size_text: Optional[str] = None         # package size as the chain writes it
+    regular_price: Optional[float] = None  # price without the promotion, when one runs
+    loyalty_price: Optional[float] = None  # jö / Lidl Plus / app price, when lower
+    unit_price: Optional[float] = None  # per kg, l or stk
+    unit: Optional[str] = None  # "kg", "l" or "stk"
+    quantity: Optional[float] = None  # package size in `unit`
+    size_text: Optional[str] = None  # package size as the chain writes it
     on_promotion: bool = False
-    promotion_text: Optional[str] = None    # "ab 2 Stück", "-25 %", ...
+    promotion_text: Optional[str] = None  # "ab 2 Stück", "-25 %", ...
     promotion_from: Optional[date] = None
     promotion_to: Optional[date] = None
     gtin: Optional[str] = None
@@ -48,9 +50,11 @@ class Product:
 
 @dataclass
 class Offer:
-    source: str                     # module that produced it, e.g. "hofer-aktionen"
-    chain: str                      # retailer, e.g. "hofer", "adeg"
-    id: str                         # stable within the source
+    """Describe a promotion with its validity, chain and optional leaflet."""
+
+    source: str  # module that produced it, e.g. "hofer-aktionen"
+    chain: str  # retailer, e.g. "hofer", "adeg"
+    id: str  # stable within the source
     title: str
     price: Optional[float]
     brand: Optional[str] = None
@@ -61,9 +65,9 @@ class Offer:
     size_text: Optional[str] = None
     valid_from: Optional[date] = None
     valid_to: Optional[date] = None
-    conditions: Optional[str] = None        # "ab 2 Stück", "nur mit jö", ...
-    requires_loyalty: bool = False          # jö, Lidl Plus, Spar app ...
-    product_id: Optional[str] = None        # the chain's article id, when known
+    conditions: Optional[str] = None  # "ab 2 Stück", "nur mit jö", ...
+    requires_loyalty: bool = False  # jö, Lidl Plus, Spar app ...
+    product_id: Optional[str] = None  # the chain's article id, when known
     leaflet_id: Optional[str] = None
     region: Optional[str] = None
     category: Optional[str] = None
@@ -80,6 +84,8 @@ class Offer:
 
 @dataclass
 class Leaflet:
+    """Describe a leaflet and the image or PDF assets used to display it."""
+
     source: str
     chain: str
     id: str

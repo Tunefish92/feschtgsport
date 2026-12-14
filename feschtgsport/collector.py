@@ -69,13 +69,24 @@ async def run_source(source: Source, store: Store, ctx: Context) -> RunResult:
     return result
 
 
-async def collect(sources: list[Source], store: Store, *, plz: Optional[str] = None, limit: Optional[int] = None,
-                  terms: Optional[list[str]] = None, parallel: int = 4,
-                  http: Optional[Http] = None) -> list[RunResult]:
+async def collect(
+    sources: list[Source],
+    store: Store,
+    *,
+    plz: Optional[str] = None,
+    limit: Optional[int] = None,
+    terms: Optional[list[str]] = None,
+    parallel: int = 4,
+    http: Optional[Http] = None,
+) -> list[RunResult]:
+    """Collect source results with bounded concurrency and isolated failures."""
+    if parallel < 1:
+        raise ValueError("parallel must be at least 1")
     own_http = http is None
     http = http or Http()
     sem = asyncio.Semaphore(parallel)
     try:
+
         async def one(src: Source) -> RunResult:
             async with sem:
                 ctx = Context(http=http, limit=limit, terms=list(terms or []))
@@ -85,6 +96,7 @@ async def collect(sources: list[Source], store: Store, *, plz: Optional[str] = N
                 res = await run_source(src, store, ctx)
                 log.info("%s: %s, %d records, %d requests", src.name, res.status, res.records, res.requests)
                 return res
+
         return list(await asyncio.gather(*(one(s) for s in sources)))
     finally:
         if own_http:

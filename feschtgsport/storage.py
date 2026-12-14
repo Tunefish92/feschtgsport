@@ -76,12 +76,20 @@ class Store:
         path = path or default_path()
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path)
+        self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)
         self._migrate()
+
+    def __enter__(self) -> "Store":
+        """Keep store lifetime explicit for CLI and import operations."""
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        """Close the SQLite connection after a with-block completes or fails."""
+        self.close()
 
     def _migrate(self) -> None:
         """Columns added after the first release."""
@@ -102,8 +110,9 @@ class Store:
         n = 0
         with self.db:
             for p in products:
-                self._price_point(p.chain, p.id, day_s, p.price, p.regular_price, p.loyalty_price,
-                                  p.unit_price, p.on_promotion)
+                self._price_point(
+                    p.chain, p.id, day_s, p.price, p.regular_price, p.loyalty_price, p.unit_price, p.on_promotion
+                )
                 self.db.execute(
                     """INSERT INTO products (chain, id, name, brand, gtin, size_text, quantity, unit, category, bio,
                            url, image, price, regular_price, loyalty_price, unit_price, on_promotion, promotion_text,
@@ -121,10 +130,31 @@ class Store:
                            promotion_from=excluded.promotion_from, promotion_to=excluded.promotion_to,
                            last_seen=MAX(last_seen, excluded.last_seen),
                            first_seen=MIN(first_seen, excluded.first_seen)""",
-                    (p.chain, p.id, p.name, p.brand, p.gtin, p.size_text, p.quantity, p.unit, p.category,
-                     None if p.bio is None else int(p.bio), p.url, p.image, p.price, p.regular_price,
-                     p.loyalty_price, p.unit_price, int(p.on_promotion), p.promotion_text,
-                     _d(p.promotion_from), _d(p.promotion_to), day_s, day_s))
+                    (
+                        p.chain,
+                        p.id,
+                        p.name,
+                        p.brand,
+                        p.gtin,
+                        p.size_text,
+                        p.quantity,
+                        p.unit,
+                        p.category,
+                        None if p.bio is None else int(p.bio),
+                        p.url,
+                        p.image,
+                        p.price,
+                        p.regular_price,
+                        p.loyalty_price,
+                        p.unit_price,
+                        int(p.on_promotion),
+                        p.promotion_text,
+                        _d(p.promotion_from),
+                        _d(p.promotion_to),
+                        day_s,
+                        day_s,
+                    ),
+                )
                 n += 1
         return n
 
@@ -132,13 +162,17 @@ class Store:
         """Add a history row unless the last known state before `day_s` is the same."""
         last = self.db.execute(
             "SELECT price, regular_price, loyalty_price, on_promotion FROM prices "
-            "WHERE chain=? AND id=? AND date<=? ORDER BY date DESC LIMIT 1", (chain, pid, day_s)).fetchone()
+            "WHERE chain=? AND id=? AND date<=? ORDER BY date DESC LIMIT 1",
+            (chain, pid, day_s),
+        ).fetchone()
         state = (price, regular, loyalty, int(bool(promo)))
         if last is not None and tuple(last) == state:
             return
-        self.db.execute("INSERT OR REPLACE INTO prices (chain, id, date, price, regular_price, loyalty_price, "
-                        "unit_price, on_promotion) VALUES (?,?,?,?,?,?,?,?)",
-                        (chain, pid, day_s, price, regular, loyalty, unit_price, int(bool(promo))))
+        self.db.execute(
+            "INSERT OR REPLACE INTO prices (chain, id, date, price, regular_price, loyalty_price, "
+            "unit_price, on_promotion) VALUES (?,?,?,?,?,?,?,?)",
+            (chain, pid, day_s, price, regular, loyalty, unit_price, int(bool(promo))),
+        )
 
     def save_offers(self, offers: Iterable[Offer], day: Optional[date] = None) -> int:
         day_s = (day or date.today()).isoformat()
@@ -160,10 +194,32 @@ class Store:
                            requires_loyalty=excluded.requires_loyalty, product_id=excluded.product_id,
                            leaflet_id=excluded.leaflet_id, region=excluded.region, category=excluded.category,
                            url=excluded.url, image=excluded.image, last_seen=MAX(last_seen, excluded.last_seen)""",
-                    (o.source, o.id, o.chain, o.title, o.brand, o.description, o.price, o.regular_price,
-                     o.unit_price, o.unit, o.size_text, _d(o.valid_from), _d(o.valid_to), o.conditions,
-                     int(o.requires_loyalty), o.product_id, o.leaflet_id, o.region, o.category, o.url, o.image,
-                     day_s, day_s))
+                    (
+                        o.source,
+                        o.id,
+                        o.chain,
+                        o.title,
+                        o.brand,
+                        o.description,
+                        o.price,
+                        o.regular_price,
+                        o.unit_price,
+                        o.unit,
+                        o.size_text,
+                        _d(o.valid_from),
+                        _d(o.valid_to),
+                        o.conditions,
+                        int(o.requires_loyalty),
+                        o.product_id,
+                        o.leaflet_id,
+                        o.region,
+                        o.category,
+                        o.url,
+                        o.image,
+                        day_s,
+                        day_s,
+                    ),
+                )
                 n += 1
         return n
 
@@ -171,8 +227,8 @@ class Store:
         day_s = (day or date.today()).isoformat()
         n = 0
         with self.db:
-            for l in leaflets:
-                images = json.dumps(l.page_images) if l.page_images else None
+            for leaflet in leaflets:
+                images = json.dumps(leaflet.page_images) if leaflet.page_images else None
                 self.db.execute(
                     """INSERT INTO leaflets (source, id, chain, title, valid_from, valid_to, url, pdf_url, pages,
                            region, page_images, cover, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -183,22 +239,39 @@ class Store:
                            page_images=COALESCE(excluded.page_images, page_images),
                            cover=COALESCE(excluded.cover, cover),
                            region=excluded.region, last_seen=MAX(last_seen, excluded.last_seen)""",
-                    (l.source, l.id, l.chain, l.title, _d(l.valid_from), _d(l.valid_to), l.url, l.pdf_url,
-                     l.pages, l.region, images, l.cover or (l.page_images[0] if l.page_images else None),
-                     day_s, day_s))
+                    (
+                        leaflet.source,
+                        leaflet.id,
+                        leaflet.chain,
+                        leaflet.title,
+                        _d(leaflet.valid_from),
+                        _d(leaflet.valid_to),
+                        leaflet.url,
+                        leaflet.pdf_url,
+                        leaflet.pages,
+                        leaflet.region,
+                        images,
+                        leaflet.cover or (leaflet.page_images[0] if leaflet.page_images else None),
+                        day_s,
+                        day_s,
+                    ),
+                )
                 n += 1
         return n
 
     def start_run(self, source: str, kind: str) -> int:
         with self.db:
-            cur = self.db.execute("INSERT INTO runs (source, kind, started, status) VALUES (?,?,?,'running')",
-                                  (source, kind, _now()))
+            cur = self.db.execute(
+                "INSERT INTO runs (source, kind, started, status) VALUES (?,?,?,'running')", (source, kind, _now())
+            )
         return int(cur.lastrowid)
 
     def finish_run(self, run_id: int, status: str, records: int, requests: int, error: Optional[str] = None) -> None:
         with self.db:
-            self.db.execute("UPDATE runs SET finished=?, status=?, records=?, requests=?, error=? WHERE id=?",
-                            (_now(), status, records, requests, error, run_id))
+            self.db.execute(
+                "UPDATE runs SET finished=?, status=?, records=?, requests=?, error=? WHERE id=?",
+                (_now(), status, records, requests, error, run_id),
+            )
 
     # ------------------------------------------------------------------
     # reading
@@ -219,12 +292,15 @@ class Store:
     def history(self, chain: str, pid: str) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM prices WHERE chain=? AND id=? ORDER BY date", (chain, pid)).fetchall()
 
-    def current_offers(self, text: Optional[str] = None, chain: Optional[str] = None,
-                       day: Optional[date] = None, limit: int = 100) -> list[sqlite3.Row]:
+    def current_offers(
+        self, text: Optional[str] = None, chain: Optional[str] = None, day: Optional[date] = None, limit: int = 100
+    ) -> list[sqlite3.Row]:
         day_s = (day or date.today()).isoformat()
         # an offer without an end ("while stocks last") counts as long as a recent run still listed it
-        sql = ("SELECT * FROM offers WHERE (valid_to >= ? OR (valid_to IS NULL AND last_seen >= date(?, '-2 day'))) "
-               "AND (valid_from IS NULL OR valid_from <= date(?, '+7 day'))")
+        sql = (
+            "SELECT * FROM offers WHERE (valid_to >= ? OR (valid_to IS NULL AND last_seen >= date(?, '-2 day'))) "
+            "AND (valid_from IS NULL OR valid_from <= date(?, '+7 day'))"
+        )
         args: list = [day_s, day_s, day_s]
         for w in (text or "").split():
             sql += " AND (title LIKE ? OR brand LIKE ? OR description LIKE ?)"
@@ -248,8 +324,9 @@ class Store:
         return self.db.execute("SELECT * FROM leaflets WHERE source=? AND id=?", (source, lid)).fetchone()
 
     def leaflet_offers(self, source: str, lid: str, limit: int = 300) -> list[sqlite3.Row]:
-        return self.db.execute("SELECT * FROM offers WHERE source=? AND leaflet_id=? ORDER BY title LIMIT ?",
-                               (source, lid, limit)).fetchall()
+        return self.db.execute(
+            "SELECT * FROM offers WHERE source=? AND leaflet_id=? ORDER BY title LIMIT ?", (source, lid, limit)
+        ).fetchall()
 
     def chains(self) -> list[str]:
         rows = self.db.execute("SELECT chain FROM leaflets UNION SELECT chain FROM offers ORDER BY 1").fetchall()
@@ -258,4 +335,5 @@ class Store:
     def last_runs(self, limit: int = 30) -> list[sqlite3.Row]:
         return self.db.execute(
             "SELECT * FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY source) ORDER BY source LIMIT ?",
-            (limit,)).fetchall()
+            (limit,),
+        ).fetchall()

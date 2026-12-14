@@ -109,6 +109,7 @@ async def test_gurkerl_sale_cards(router, ctx):
 
 async def test_sweep_stops_when_the_api_is_down(router, ctx):
     import pytest
+
     from feschtgsport.http import SourceError
     router.on("www.lidl.at/q/api/search", 403)
     with pytest.raises(SourceError):

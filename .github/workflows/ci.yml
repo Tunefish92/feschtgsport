@@ -26,7 +26,9 @@ jobs:
       - name: Install
         run: pip install -e ".[dev]"
       - name: Lint
-        run: python -m pyflakes feschtgsport tests
+        run: |
+          python -m pyflakes feschtgsport tests
+          python -m ruff check feschtgsport tests
       - name: Tests
         run: python -m pytest -q
 
