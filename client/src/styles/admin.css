@@ -1,0 +1,314 @@
+.admin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.admin-head h1 {
+  margin: 0;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 6px calc(-1 * clamp(14px, 3vw, 32px)) 18px;
+  padding: 0 clamp(4px, 2.4vw, 22px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  font-size: 1.15rem;
+}
+
+.intro {
+  max-width: 70ch;
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.panel {
+  max-width: 860px;
+  margin: 0 0 18px;
+  padding: 18px clamp(14px, 2.4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.panel h2 {
+  font-size: 1.4rem;
+  margin-bottom: 8px;
+}
+
+.panel p {
+  margin: 6px 0;
+}
+
+.panel input,
+.panel select,
+.panel textarea {
+  background: var(--paper);
+}
+
+.login {
+  max-width: 460px;
+  margin-top: 24px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  max-width: 460px;
+  margin: 14px 0;
+}
+
+.field > span {
+  font-weight: 600;
+}
+
+.field > input,
+.field > select,
+.field > textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.field small {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 16px;
+}
+
+.inline > .field {
+  flex: 1 1 200px;
+  margin: 8px 0;
+}
+
+.inline > .button,
+.inline > .check {
+  margin-bottom: 8px;
+}
+
+.save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 48px;
+}
+
+/* a checkbox that looks like a switch; the whole line is the target */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.panel .switch input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 26px;
+  min-height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--control);
+  border-radius: 999px;
+  background: var(--paper-2);
+  cursor: pointer;
+}
+
+.switch input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--control);
+  transition: transform 0.15s;
+}
+
+.panel .switch input:checked {
+  border-color: var(--good);
+  background: var(--good);
+}
+
+.switch input:checked::after {
+  background: var(--surface);
+  transform: translateX(20px);
+}
+
+.switch-name {
+  font: 600 1.25rem/1.2 var(--display);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+/* schedules */
+.days,
+.times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.day {
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  background: transparent;
+  font: 600 1.1rem/1 var(--display);
+  cursor: pointer;
+}
+
+.day[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.times .button {
+  min-height: 48px;
+}
+
+/* sources and runs */
+.sources,
+.progress {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sources > li {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.source-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+
+.source-about {
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.progress li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 2fr);
+  gap: 2px 14px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+
+.progress .problem {
+  grid-column: 1 / -1;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.badge::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--control);
+}
+
+.badge-good::before {
+  background: var(--good);
+}
+
+.badge-warn::before {
+  background: var(--warn);
+}
+
+.badge-bad::before {
+  background: var(--price);
+}
+
+.badge-busy::before {
+  background: var(--series);
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+
+.run-error {
+  min-width: 220px;
+  max-width: 420px;
+  overflow-wrap: anywhere;
+  font-size: 0.88rem;
+}
+
+pre.scroll {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 0.85rem;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.3;
+  }
+}
+
+@media (max-width: 480px) {
+  .progress li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .days {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .day {
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-busy::before {
+    animation: none;
+  }
+}

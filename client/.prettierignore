@@ -1,0 +1,4 @@
+node_modules/
+public/swagger/
+public/pdfjs/
+package-lock.json

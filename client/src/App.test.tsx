@@ -1,0 +1,226 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+import type { Settings } from "./api/types";
+import { App } from "./App";
+import { fakeServer, Refusal, type Call } from "./test/fakeServer";
+
+const everyDay = { enabled: true, times: ["06:15"], days: [0, 1, 2, 3, 4, 5, 6] };
+const settings: Settings = {
+  plz: "9020",
+  lidlStore: "",
+  catalog: everyDay,
+  offers: everyDay,
+  leaflets: everyDay,
+  disabledSources: [],
+  parallel: 4,
+  terms: [],
+  marktguruApiKey: "",
+  marktguruClientKey: "",
+};
+const source = {
+  name: "billa",
+  chain: "billa",
+  chainName: "BILLA",
+  kind: "catalog",
+  experimental: false,
+  description: "All articles",
+  endpoint: "shop.billa.at",
+  enabled: true,
+  lastRun: null,
+};
+const leaflet = {
+  source: "spar-flugblatt",
+  id: "kw51",
+  chain: "spar",
+  chainName: "SPAR",
+  title: "Flugblatt KW 51",
+  validFrom: "2026-12-10",
+  validTo: "2099-12-16",
+  upcoming: false,
+  isNew: true,
+  region: null,
+  pages: 24,
+  offers: 0,
+  cover: null,
+  readable: true,
+  url: null,
+};
+const milk = {
+  chain: "billa",
+  id: "00/1",
+  chainName: "BILLA",
+  name: "Vollmilch",
+  brand: "Clever",
+  sizeText: "1 l",
+  price: 1.39,
+  regularPrice: 1.59,
+  loyaltyPrice: null,
+  unitPrice: 1.39,
+  unit: "l",
+  onPromotion: true,
+  promotionText: null,
+  category: null,
+  url: null,
+  image: null,
+  firstSeen: "2026-12-01",
+  lastSeen: "2026-12-14",
+};
+const status = { version: "1", lastCollected: null, collecting: false, products: 3, offers: 2, leaflets: 1 };
+
+const admin = {
+  "GET /api/admin/session": { enabled: true, signedIn: true },
+  "GET /api/admin/job": { job: null, nextRuns: [{ kind: "catalog", at: "2026-12-15T06:15:00+01:00" }] },
+  "GET /api/admin/settings": settings,
+  "GET /api/admin/sources": [source],
+  "GET /api/status": status,
+  "PUT /api/admin/settings": (call: Call) => call.body,
+};
+
+/** Opens the app at an address. */
+function open(address: string) {
+  history.replaceState(null, "", address);
+  return render(<App />);
+}
+
+test("the start page lists leaflets and filters by chain", async () => {
+  const billa = { ...leaflet, source: "billa-flugblatt", chain: "billa", chainName: "BILLA", title: "BILLA-Blatt" };
+  fakeServer({ "GET /api/leaflets": { today: "2026-12-14", leaflets: [leaflet, billa] } });
+  open("/");
+  expect(await screen.findByText("BILLA-Blatt")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /^SPAR/ }));
+  expect(screen.queryByText("BILLA-Blatt")).toBeNull();
+  expect(location.search).toBe("?kette=spar");
+});
+
+test("an unreachable server is explained, with a way to try again", async () => {
+  let up = false;
+  fakeServer({
+    "GET /api/leaflets": () => (up ? { today: "2026-12-14", leaflets: [leaflet] } : new Refusal(500, "x")),
+  });
+  open("/");
+  const again = await screen.findByRole("button", { name: "Noch einmal versuchen" });
+  up = true;
+  fireEvent.click(again);
+  expect(await screen.findByText("Flugblatt KW 51")).toBeTruthy();
+});
+
+test("a price search leads to the article with its history", async () => {
+  const history_ = [
+    { date: "2026-12-01", price: 1.59, regularPrice: null, loyaltyPrice: null, onPromotion: false },
+    { date: "2026-12-10", price: 1.39, regularPrice: 1.59, loyaltyPrice: null, onPromotion: true },
+  ];
+  const calls = fakeServer({
+    "GET /api/status": status,
+    "GET /api/products": { total: 1, chains: [{ chain: "billa", name: "BILLA", count: 1 }], items: [milk] },
+    "GET /api/products/billa/00%2F1": { product: milk, history: history_, elsewhere: [] },
+  });
+  open("/preise");
+  fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "milch" } });
+  fireEvent.click(await screen.findByRole("link", { name: "Clever Vollmilch" }));
+  expect(await screen.findByRole("heading", { name: "Clever Vollmilch" })).toBeTruthy();
+  expect(screen.getByText("Alle Preisänderungen (2)")).toBeTruthy();
+  expect(calls.some((call) => call.url.startsWith("/api/products?q=milch"))).toBe(true);
+});
+
+test("a long list is read in parts", async () => {
+  const offer = (id: number) => ({
+    ...milk,
+    source: "x",
+    id: String(id),
+    title: `Aktion ${id}`,
+    description: null,
+    brand: null,
+    validFrom: null,
+    validTo: null,
+    conditions: null,
+    requiresLoyalty: false,
+    productId: null,
+  });
+  fakeServer({
+    "GET /api/offers": (call: Call) => ({
+      total: 2,
+      chains: [],
+      items: [offer(call.url.includes("offset=1") ? 2 : 1)],
+    }),
+  });
+  open("/aktionen");
+  fireEvent.click(await screen.findByRole("button", { name: "Mehr anzeigen" }));
+  expect(await screen.findByText("Aktion 2")).toBeTruthy();
+  expect(screen.getByText("Aktion 1")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Mehr anzeigen" })).toBeNull();
+});
+
+test("the admin area asks for the password and says when it is wrong", async () => {
+  fakeServer({
+    ...admin,
+    "GET /api/admin/session": { enabled: true, signedIn: false },
+    "POST /api/admin/login": (call: Call) =>
+      (call.body as { password: string }).password === "richtig"
+        ? { enabled: true, signedIn: true }
+        : new Refusal(401, "wrong_password"),
+  });
+  open("/verwaltung");
+  const field = await screen.findByLabelText("Passwort");
+  fireEvent.change(field, { target: { value: "falsch" } });
+  fireEvent.click(screen.getByRole("button", { name: "Anmelden" }));
+  expect(await screen.findByText("Das Passwort stimmt nicht.")).toBeTruthy();
+  fireEvent.change(field, { target: { value: "richtig" } });
+  fireEvent.click(screen.getByRole("button", { name: "Anmelden" }));
+  expect(await screen.findByRole("button", { name: "Abmelden" })).toBeTruthy();
+});
+
+test("without a password the admin area explains how to set one", async () => {
+  fakeServer({ "GET /api/admin/session": { enabled: false, signedIn: false } });
+  open("/verwaltung");
+  expect(await screen.findByText("FESCHTGSPORT_ADMIN_PASSWORD")).toBeTruthy();
+});
+
+test("the schedule for all articles can be changed and is sent with the other settings", async () => {
+  const calls = fakeServer(admin);
+  open("/verwaltung/zeitplan");
+  const articles = within(await screen.findByRole("group", { name: "Artikel und Preise" }));
+  fireEvent.change(articles.getByLabelText("1. Uhrzeit für Artikel und Preise"), { target: { value: "03:30" } });
+  fireEvent.click(articles.getByRole("button", { name: "Sonntag" }));
+  fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+  expect(await screen.findByText("Gespeichert.")).toBeTruthy();
+  const sent = calls.find((call) => call.method === "PUT");
+  expect(sent?.body).toEqual({ ...settings, catalog: { ...everyDay, times: ["03:30"], days: [0, 1, 2, 3, 4, 5] } });
+  expect(sent?.headers["X-Feschtgsport"]).toBe("1");
+});
+
+test("a schedule without a weekday can't be saved", async () => {
+  fakeServer({ ...admin, "GET /api/admin/settings": { ...settings, offers: { ...everyDay, days: [2] } } });
+  open("/verwaltung/zeitplan");
+  const offers = within(await screen.findByRole("group", { name: "Aktionen" }));
+  fireEvent.click(offers.getByRole("button", { name: "Mittwoch" }));
+  expect((screen.getByRole("button", { name: "Speichern" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("all products can be updated by hand", async () => {
+  const running = {
+    job: {
+      kind: "collect",
+      trigger: "manual",
+      running: true,
+      started: "2026-12-14T21:00:00+01:00",
+      finished: null,
+      error: null,
+      message: null,
+      results: [],
+    },
+    nextRuns: [],
+  };
+  const calls = fakeServer({ ...admin, "POST /api/admin/job/collect": running });
+  open("/verwaltung");
+  fireEvent.click(await screen.findByRole("button", { name: "Nur Artikel und Preise" }));
+  expect(await screen.findByRole("button", { name: "Abbrechen" })).toBeTruthy();
+  expect(calls.find((call) => call.method === "POST")?.body).toEqual({ kind: "catalog" });
+});
+
+test("a source can be taken out of the schedules", async () => {
+  const calls = fakeServer(admin);
+  open("/verwaltung/quellen");
+  fireEvent.click(await screen.findByRole("switch", { name: /billa/ }));
+  await waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
+  expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ ...settings, disabledSources: ["billa"] });
+});

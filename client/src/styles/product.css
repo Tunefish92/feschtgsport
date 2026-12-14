@@ -1,0 +1,191 @@
+/* one article with its price history */
+.product {
+  max-width: 860px;
+}
+
+.product section {
+  margin-top: 36px;
+}
+
+.product h1 {
+  font-size: 2rem;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.back {
+  margin: 4px 0 12px;
+}
+
+.back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.product-head {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.product-head > img,
+.product-blank {
+  flex: none;
+  width: 160px;
+  height: 160px;
+  border-radius: 8px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.product-blank {
+  background: var(--paper-2);
+}
+
+.product-head p {
+  margin: 4px 0;
+}
+
+.product-head .button {
+  margin-top: 10px;
+}
+
+.product-chain {
+  font: 600 1.15rem/1.2 var(--display);
+}
+
+.product-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  color: var(--muted);
+}
+
+.product-price strong {
+  font: 700 2.6rem/1.1 var(--display);
+  color: var(--price);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 36px;
+  margin: 16px 0;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.facts dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.facts small {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.history summary {
+  display: list-item;
+  min-height: 44px;
+  line-height: 44px;
+  cursor: pointer;
+}
+
+.elsewhere {
+  max-width: 480px;
+}
+
+.elsewhere a {
+  display: inline-block;
+  padding: 6px 0;
+}
+
+.elsewhere td {
+  padding-top: 14px;
+}
+
+/* the chart */
+.chart {
+  position: relative;
+}
+
+.chart svg {
+  display: block;
+  touch-action: pan-y;
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart-text {
+  fill: var(--muted);
+  font: 400 13px var(--body);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chart-end {
+  fill: var(--series);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+
+.chart-value {
+  fill: var(--ink);
+  font: 600 15px var(--body);
+}
+
+.chart-chosen {
+  fill: var(--series);
+  opacity: 0.12;
+}
+
+.chart-tip {
+  position: absolute;
+  top: 4px;
+  display: grid;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.88rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.chart-tip strong {
+  color: var(--ink);
+  font-size: 1.1rem;
+}
+
+@media (max-width: 480px) {
+  .product-head {
+    gap: 14px;
+  }
+
+  .product-head > img,
+  .product-blank {
+    width: 96px;
+    height: 96px;
+  }
+
+  .product h1 {
+    font-size: 1.55rem;
+  }
+}

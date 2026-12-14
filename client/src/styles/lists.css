@@ -1,0 +1,297 @@
+/* leaflet covers */
+.group + .group {
+  margin-top: 44px;
+}
+
+.group h2 small {
+  margin-left: 8px;
+  font: 400 1rem var(--body);
+  color: var(--muted);
+}
+
+.covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(172px, 42vw), 1fr));
+  gap: 30px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaflet {
+  display: block;
+  text-decoration: none;
+}
+
+.leaflet > span {
+  display: block;
+}
+
+.leaflet .cover {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--paper-2);
+  box-shadow:
+    0 1px 0 var(--line),
+    0 12px 18px -14px var(--shade);
+  transition: transform 0.18s ease;
+}
+
+.leaflet:hover .cover {
+  transform: translateY(-3px) rotate(-0.6deg);
+}
+
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.cover-blank {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+  font: 700 1.6rem/1 var(--display);
+  color: var(--muted);
+}
+
+.cover-new {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 3px 9px 1px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 1rem/1.3 var(--display);
+}
+
+.leaflet .leaflet-chain {
+  margin-top: 12px;
+  font: 600 1.25rem/1.1 var(--display);
+}
+
+.leaflet .leaflet-title {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.leaflet .leaflet-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 8px;
+  font-size: 0.92rem;
+}
+
+.tag {
+  display: inline-block;
+  padding: 1px 9px 0 14px;
+  background: var(--tag);
+  color: var(--tag-ink);
+  font: 600 1rem/1.45 var(--display);
+  clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%);
+}
+
+/* search and order */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin: 10px 0 14px;
+}
+
+.search {
+  position: relative;
+  display: block;
+  flex: 1 1 320px;
+  max-width: 560px;
+}
+
+.search .icon {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  color: var(--muted);
+}
+
+input,
+select,
+textarea {
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.search input {
+  width: 100%;
+  height: 50px;
+  padding-left: 46px;
+  font-size: 1.1rem;
+}
+
+.sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.sort select {
+  color: var(--ink);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.check input {
+  width: 22px;
+  min-height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* articles and promotions */
+.rows {
+  display: grid;
+  max-width: 860px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity 0.15s;
+}
+
+.rows[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 89px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.row img,
+.row-blank {
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.row-blank {
+  background: var(--paper-2);
+}
+
+.row h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.row h3 a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.row h3 a:hover {
+  text-decoration: underline;
+}
+
+.row p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.money {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.money strong {
+  display: block;
+  font: 700 1.6rem/1 var(--display);
+  color: var(--price);
+}
+
+.money span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 860px;
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+.more .button {
+  color: var(--ink);
+}
+
+@media (max-width: 480px) {
+  .row {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+
+  .row img,
+  .row-blank {
+    width: 52px;
+    height: 52px;
+  }
+
+  .sort {
+    flex: 1 1 100%;
+  }
+
+  .sort select {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaflet .cover {
+    transition: none;
+  }
+
+  .leaflet:hover .cover {
+    transform: none;
+  }
+}
