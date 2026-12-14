@@ -76,6 +76,7 @@ class Offer(Api):
     conditions: Optional[str]
     requires_loyalty: bool
     product_id: Optional[str]
+    has_product: bool = Field(default=False, description="Whether /products/{chain}/{productId} knows the article")
     url: Optional[str]
     image: Optional[str]
 
@@ -158,6 +159,34 @@ class Status(Api):
     products: int
     offers: int
     leaflets: int
+
+
+class ChainOverview(Api):
+    """What is stored of one chain."""
+
+    chain: str
+    name: str
+    products: int
+    offers: int
+    leaflets: int
+
+
+class PriceChange(Product):
+    """An article that got cheaper or dearer."""
+
+    old_price: float
+    changed: str = Field(description="The day of the new price")
+
+
+class Dashboard(Api):
+    """What the start page shows besides the leaflets."""
+
+    chains: list[ChainOverview] = Field(description="The chain with the most promotions first")
+    deals: list[Offer] = Field(description="The largest discounts, a few of every chain")
+    ending: list[Offer] = Field(description="Promotions that end today or tomorrow")
+    cheaper: list[PriceChange] = Field(description="The largest price drops of the last seven days")
+    drops: int = Field(description="How many articles got cheaper in the last seven days")
+    rises: int = Field(description="How many articles got dearer in the last seven days")
 
 
 class Session(Api):

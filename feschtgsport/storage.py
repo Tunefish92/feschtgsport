@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+from collections import Counter
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Iterable, Optional
@@ -64,19 +65,21 @@ CREATE TABLE IF NOT EXISTS runs (
 INDEXES = """
 CREATE INDEX IF NOT EXISTS offers_leaflet ON offers (source, leaflet_id);
 CREATE INDEX IF NOT EXISTS runs_source ON runs (source, id);
+CREATE INDEX IF NOT EXISTS prices_date ON prices (date);
 """
 
 # Days an article still counts as sold after the last run that saw it. Long
 # enough for a source that is broken for a week, short enough to drop old goods.
 CURRENT_DAYS = 14
 
+_DISCOUNT = "CASE WHEN regular_price > 0 AND price IS NOT NULL THEN (regular_price - price) / regular_price ELSE 0 END"
 PRODUCT_SORTS = {
     "relevance": "",
+    "discount": f"{_DISCOUNT} DESC",
     "unit_price": "unit_price IS NULL, unit_price, price",
     "price": "price",
     "name": "name COLLATE NOCASE",
 }
-_DISCOUNT = "CASE WHEN regular_price > 0 AND price IS NOT NULL THEN (regular_price - price) / regular_price ELSE 0 END"
 OFFER_SORTS = {
     "relevance": "",
     "discount": f"{_DISCOUNT} DESC",
@@ -84,6 +87,11 @@ OFFER_SORTS = {
     "price": "price IS NULL, price",
     "ending": "valid_to IS NULL, valid_to",
 }
+
+
+# Whether the article of a promotion is stored too, so the page can link to its price history.
+_HAS_PRODUCT = "EXISTS (SELECT 1 FROM products p WHERE p.chain = o.chain AND p.id = o.product_id) AS has_product"
+BELIEVABLE_DISCOUNT = 0.75  # more than that is clearance stock or a mistake in the chain's data
 
 
 def default_path() -> str:
@@ -464,7 +472,60 @@ class Store:
             relevance, OFFER_SORTS[sort], "valid_from", "chain", "unit_price IS NULL", "unit_price", "source", "id"
         )
         return self.db.execute(
-            f"SELECT * FROM offers WHERE {where}{order} LIMIT ? OFFSET ?", [*args, *relevance_args, limit, offset]
+            f"SELECT o.*, {_HAS_PRODUCT} FROM offers o WHERE {where}{order} LIMIT ? OFFSET ?",
+            [*args, *relevance_args, limit, offset],
+        ).fetchall()
+
+    def best_offers(
+        self, day: Optional[date] = None, *, ending_by: Optional[date] = None, per_chain: int = 2, limit: int = 10
+    ) -> list[sqlite3.Row]:
+        """The running promotions with the largest discounts, a few of every chain, the best first.
+        When that isn't enough to fill the list, the chains that have more give more.
+
+        With `ending_by`, only those that end until that day. Left out are clearance
+        sales, offers without a picture, and marktguru, whose old prices are read off
+        the printed page and are sometimes far off.
+        """
+        day = day or date.today()
+        where, args = self._offer_filter(None, None, day)
+        if ending_by:
+            where += " AND valid_to <= ?"
+            args.append(ending_by.isoformat())
+        rows = self.db.execute(
+            f"""SELECT * FROM (
+                    SELECT o.*, {_DISCOUNT} AS discount, {_HAS_PRODUCT},
+                           ROW_NUMBER() OVER (PARTITION BY chain, price, regular_price ORDER BY id) AS twin
+                    FROM offers o WHERE {where} AND source != 'marktguru' AND image IS NOT NULL
+                        AND (valid_from IS NULL OR valid_from <= ?) AND COALESCE(conditions, '') NOT LIKE '%abverkauf%')
+                WHERE twin = 1 AND discount BETWEEN 0.1 AND {BELIEVABLE_DISCOUNT} ORDER BY discount DESC, source, id""",
+            [*args, day.isoformat()],
+        )
+        taken: Counter[str] = Counter()
+        best, passed_over = [], []
+        for row in rows:
+            if taken[row["chain"]] < per_chain:
+                taken[row["chain"]] += 1
+                best.append(row)
+            else:
+                passed_over.append(row)
+        chosen = best[:limit] + passed_over[: max(0, limit - len(best))]
+        return sorted(chosen, key=lambda row: -row["discount"])
+
+    def price_changes(self, day: Optional[date] = None, days: int = 7) -> list[sqlite3.Row]:
+        """Articles whose latest price of the last days differs from the one before, with
+        `old_price` and `changed` (the day), the largest drop first and the largest rise last."""
+        day_s = (day or date.today()).isoformat()
+        return self.db.execute(
+            """WITH recent AS (
+                   SELECT chain, id, MAX(date) AS changed FROM prices WHERE date > date(?, ?) GROUP BY chain, id)
+               SELECT p.*, before.price AS old_price, recent.changed
+               FROM recent
+               JOIN prices before ON before.chain = recent.chain AND before.id = recent.id AND before.date =
+                   (SELECT MAX(date) FROM prices WHERE chain = recent.chain AND id = recent.id AND date < recent.changed)
+               JOIN products p ON p.chain = recent.chain AND p.id = recent.id
+               WHERE p.price > 0 AND before.price > 0 AND p.price != before.price
+               ORDER BY p.price / before.price, p.chain, p.id""",
+            (day_s, f"-{days} day"),
         ).fetchall()
 
     def count_offers(self, text: Optional[str] = None, day: Optional[date] = None) -> dict[str, int]:

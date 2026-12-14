@@ -406,3 +406,42 @@ def test_display_titles():
     assert display_title("SPAR: Flugblatt KW 51", "spar") == "Flugblatt KW 51"
     assert display_title("T&G Flugblatt KW 49–50", "tundg") == "Flugblatt KW 49–50"
     assert display_title("Deluxe Magazin", "lidl") == "Deluxe Magazin"
+
+
+def test_dashboard(client, tmp_path):
+    with Store(str(tmp_path / "web.db")) as store:
+        store.save_products([Product(chain="spar", id="up", name="Brot", price=2.0)], TODAY - timedelta(days=30))
+        store.save_products([Product(chain="spar", id="up", name="Brot", price=2.5)], TODAY)
+        deal = {"source": "spar-aktionen", "chain": "spar", "image": "https://i/1.jpg", "valid_to": TODAY}
+        store.save_offers(
+            [
+                Offer(**deal, id="1", title="Käse", price=5.0, regular_price=10.0, product_id="up"),
+                Offer(**deal, id="2", title="Käse, andere Sorte", price=5.0, regular_price=10.0),
+                Offer(**deal, id="3", title="Masken", price=1.0, regular_price=25.0),
+                Offer(**deal, id="4", title="Restposten", price=5.0, regular_price=9.0, conditions="Abverkauf"),
+                Offer(**deal, id="5", title="Wurst", price=8.0, regular_price=10.0),
+                Offer(**deal, id="6", title="Saft", price=8.5, regular_price=10.0),
+                Offer(**{**deal, "source": "marktguru"}, id="7", title="Bier", price=1.0, regular_price=3.0),
+                Offer(**{**deal, "chain": "lidl", "source": "lidl-plus"}, id="8", title="Öl", price=6, regular_price=8),
+            ]
+        )
+        mixed = store.best_offers(TODAY, per_chain=1, limit=2)
+        assert [offer["title"] for offer in mixed] == ["Käse", "Öl"]  # other chains first
+        filled = store.best_offers(TODAY, per_chain=1, limit=3)
+        assert [offer["title"] for offer in filled] == ["Käse", "Öl", "Wurst"]  # then more of the same
+    data = client.get("/api/dashboard").json()
+    assert [offer["title"] for offer in data["deals"]] == ["Käse", "Öl", "Wurst", "Saft"]
+    assert data["deals"][0]["hasProduct"] is True and data["deals"][1]["hasProduct"] is False
+    assert [offer["title"] for offer in data["ending"]] == ["Käse", "Öl", "Wurst", "Saft"]
+    assert (data["drops"], data["rises"]) == (1, 1)
+    cheaper = data["cheaper"][0]
+    assert (cheaper["name"], cheaper["oldPrice"], cheaper["price"]) == ("Vollmilch", 1.59, 1.39)
+    assert cheaper["changed"] == TODAY.isoformat()
+    spar = next(chain for chain in data["chains"] if chain["chain"] == "spar")
+    assert spar == {"chain": "spar", "name": "SPAR", "products": 2, "offers": 8, "leaflets": 0}
+
+
+def test_dashboard_without_data(tmp_path):
+    with TestClient(create_app(str(tmp_path / "empty.db"))) as client:
+        data = client.get("/api/dashboard").json()
+    assert data == {"chains": [], "deals": [], "ending": [], "cheaper": [], "drops": 0, "rises": 0}

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from datetime import date, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from feschtgsport import __version__
-from feschtgsport.storage import Store
+from feschtgsport.storage import BELIEVABLE_DISCOUNT, Store
 from feschtgsport.web import schemas
 from feschtgsport.web.deps import StoreDep
 from feschtgsport.web.media import page_images
@@ -56,6 +57,39 @@ def status(request: Request, store: Store = StoreDep) -> schemas.Status:
         products=totals["products"],
         offers=totals["offers"],
         leaflets=totals["leaflets"],
+    )
+
+
+@router.get("/dashboard", tags=["status"])
+def dashboard(store: Store = StoreDep) -> schemas.Dashboard:
+    """The start page in one answer: best offers, price changes, and how much each chain has."""
+    today = date.today()
+    products, offers = store.count_products(day=today), store.count_offers(day=today)
+    leaflets = Counter(row["chain"] for row in store.current_leaflets(day=today))
+    chains = [
+        schemas.ChainOverview(
+            chain=chain,
+            name=chain_name(chain),
+            products=products.get(chain, 0),
+            offers=offers.get(chain, 0),
+            leaflets=leaflets[chain],
+        )
+        for chain in {*products, *offers, *leaflets}
+    ]
+    chains.sort(key=lambda entry: (-entry.offers, -entry.products, entry.name.casefold()))
+    changes = [schemas.PriceChange(**_flat(row)) for row in store.price_changes(today)]
+    drops = [change for change in changes if change.price < change.old_price]
+    believable = [change for change in drops if change.price >= (1 - BELIEVABLE_DISCOUNT) * change.old_price]
+    return schemas.Dashboard(
+        chains=chains,
+        deals=[schemas.Offer(**_flat(row)) for row in store.best_offers(today)],
+        ending=[
+            schemas.Offer(**_flat(row))
+            for row in store.best_offers(today, ending_by=today + timedelta(days=1), per_chain=3, limit=6)
+        ],
+        cheaper=believable[:6],
+        drops=len(drops),
+        rises=len(changes) - len(drops),
     )
 
 
@@ -140,7 +174,7 @@ def offers(
 def products(
     q: str = TextQuery,
     chain: Optional[str] = ChainQuery,
-    sort: Literal["relevance", "unit_price", "price", "name"] = "relevance",
+    sort: Literal["relevance", "discount", "unit_price", "price", "name"] = "relevance",
     old: bool = Query(default=False, description="Also articles no chain has listed for two weeks"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
