@@ -175,7 +175,7 @@ class GurkerlSearch(CatalogSource):
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
         n, seen, failures = 0, set(), 0
-        for term in ctx.terms or self.SWEEP:
+        for term in dict.fromkeys([*ctx.terms, *self.SWEEP]):
             try:
                 found = await self.search(ctx, term, 200)
                 failures = 0

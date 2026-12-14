@@ -212,7 +212,7 @@ class LidlCatalog(CatalogSource):
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product]:
         n, seen, failures = 0, set(), 0
-        for term in ctx.terms or SWEEP:
+        for term in dict.fromkeys([*ctx.terms, *SWEEP]):
             try:
                 async for item in search_pages(ctx, term, 480):
                     prod = parse_search_item(item)

@@ -8,7 +8,8 @@ import pytest
 from feschtgsport import cli, settings
 from feschtgsport.http import Http
 from feschtgsport.models import Product
-from feschtgsport.runner import Busy, Runner, next_run
+from feschtgsport.runner import Busy, Clock, Runner
+from feschtgsport.settings import Schedule
 from feschtgsport.sources.base import CatalogSource
 from feschtgsport.storage import Store
 
@@ -46,9 +47,63 @@ def runner(tmp_path):
     return Runner(str(tmp_path / "r.db"), http_factory=offline)
 
 
-def test_next_run():
-    assert next_run(datetime(2026, 12, 14, 5, 0), "06:15") == datetime(2026, 12, 14, 6, 15)
-    assert next_run(datetime(2026, 12, 14, 6, 15), "06:15") == datetime(2026, 12, 15, 6, 15)
+def test_next_run_follows_times_and_weekdays():
+    monday = datetime(2026, 12, 14, 6, 15)
+    assert Schedule().next_run(monday.replace(hour=5)) == monday
+    assert Schedule().next_run(monday) == datetime(2026, 12, 15, 6, 15)
+    assert Schedule(times=["18:00", "06:15"]).next_run(monday) == datetime(2026, 12, 14, 18, 0)
+    assert Schedule(days=[0]).next_run(monday) == datetime(2026, 12, 21, 6, 15)  # only Mondays, and today's is over
+    assert Schedule(days=[3, 5]).next_run(monday) == datetime(2026, 12, 17, 6, 15)
+    assert Schedule(enabled=False).next_run(monday) is None
+
+
+@pytest.mark.parametrize(
+    "values", [{"times": ["24:00"]}, {"times": ["6:15"]}, {"times": []}, {"days": [7]}, {"days": []}]
+)
+def test_schedule_refuses_impossible_plans(values):
+    with pytest.raises(ValueError):
+        Schedule(**values)
+
+
+def test_clock_starts_each_kind_at_its_own_time():
+    clock = Clock()
+    plan = settings.Settings(catalog=Schedule(times=["03:00"]), leaflets=Schedule(enabled=False))
+    assert clock.look(datetime(2026, 12, 14, 2, 0), plan) == set()
+    assert clock.next_runs == {"catalog": datetime(2026, 12, 14, 3, 0), "offers": datetime(2026, 12, 14, 6, 15)}
+    assert clock.look(datetime(2026, 12, 14, 3, 0, 5), plan) == {"catalog"}
+    # nobody could start it, because a job was running: it still waits when the offers are due
+    assert clock.look(datetime(2026, 12, 14, 6, 15, 5), plan) == {"catalog", "offers"}
+    clock.done()
+    assert clock.look(datetime(2026, 12, 14, 6, 16), plan) == set()
+    assert clock.next_runs["catalog"] == datetime(2026, 12, 15, 3, 0)
+
+
+def test_clock_follows_a_changed_schedule_at_once():
+    clock = Clock()
+    clock.look(datetime(2026, 12, 14, 2, 0), settings.Settings())
+    changed = settings.Settings(catalog=Schedule(times=["02:30"]))
+    assert clock.look(datetime(2026, 12, 14, 2, 1), changed) == set()
+    assert clock.next_runs["catalog"] == datetime(2026, 12, 14, 2, 30)
+
+
+async def test_schedule_collects_the_enabled_sources(runner, monkeypatch):
+    import asyncio
+
+    started = []
+    monkeypatch.setattr("feschtgsport.runner.CHECK_EVERY", 0.01)
+    monkeypatch.setattr(Clock, "look", lambda self, now, current: set() if started else {"offers"})
+    monkeypatch.setattr(runner, "start_collection", lambda chosen, trigger: started.append((chosen, trigger)))
+    with Store(runner.db_path) as store:
+        settings.save(store, settings.Settings(disabled_sources=["spar-aktionen"]))
+    await runner.start_schedule()
+    for _ in range(200):
+        if started:
+            break
+        await asyncio.sleep(0.01)
+    await runner.shutdown()
+    chosen, trigger = started[0]
+    names = {source.name for source in chosen}
+    assert trigger == "schedule" and "billa-aktionen" in names and not names & {"spar-aktionen", "billa"}
 
 
 def test_only_one_collection_at_a_time(runner):
@@ -96,7 +151,14 @@ def test_invalid_environment_value_falls_back(monkeypatch):
     monkeypatch.setenv("FESCHTGSPORT_AT", "25:99")
     monkeypatch.setenv("FESCHTGSPORT_PLZ", "9020")
     loaded = settings.load(Store(":memory:"))
-    assert (loaded.collect_at, loaded.plz) == ("06:15", "9020")
+    assert (loaded.catalog.times, loaded.plz) == (["06:15"], "9020")
+    monkeypatch.setenv("FESCHTGSPORT_AT", "04:30")
+    assert settings.load(Store(":memory:")).leaflets.times == ["04:30"]
+
+
+def test_options_for_the_sources():
+    current = settings.Settings(plz="9020", terms=[" Tofu ", "Tofu", ""], marktguru_api_key="a")
+    assert current.source_options() == {"plz": "9020", "lidl_store": None, "terms": ["Tofu"], "marktguru_keys": None}
 
 
 def test_settings_refuse_unknown_sources():

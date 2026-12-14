@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import unicodedata
 from typing import AsyncIterator, Optional
@@ -250,9 +249,10 @@ class MarktguruOffers(OfferSource):
         self._keys: Optional[tuple[str, str]] = None
 
     async def keys(self, ctx: Context, refresh: bool = False) -> tuple[str, str]:
-        env = os.environ.get("FESCHTGSPORT_MARKTGURU_APIKEY"), os.environ.get("FESCHTGSPORT_MARKTGURU_CLIENTKEY")
-        if all(env) and not refresh:
-            return env  # type: ignore[return-value]
+        """The API and client key: the ones from the settings, else read from the
+        homepage. `refresh` reads them again after marktguru has refused them."""
+        if ctx.marktguru_keys and not refresh:
+            return ctx.marktguru_keys
         if self._keys and not refresh:
             return self._keys
         html = await ctx.http.get_text(HOME, headers={"accept": "text/html"}) or ""

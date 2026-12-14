@@ -119,6 +119,7 @@ async def collect(
     limit: Optional[int] = None,
     terms: Optional[list[str]] = None,
     lidl_store: Optional[str] = None,
+    marktguru_keys: Optional[tuple[str, str]] = None,
     parallel: int = 4,
     http: Optional[Http] = None,
     on_progress: Optional[Progress] = None,
@@ -141,6 +142,8 @@ async def collect(
                 ctx.plz = plz
             if lidl_store:
                 ctx.lidl_store = lidl_store
+            if marktguru_keys:
+                ctx.marktguru_keys = marktguru_keys
             log.info("%s: starting", source.name)
             result = await run_source(source, store, ctx, on_progress)
             log.info("%s: %s, %d records, %d requests", source.name, result.status, result.records, result.requests)

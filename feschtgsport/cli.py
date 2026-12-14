@@ -16,7 +16,6 @@ from typing import NoReturn
 from feschtgsport import heisse_preise, settings, sources
 from feschtgsport.collector import collect
 from feschtgsport.http import Http, SourceError
-from feschtgsport.runner import next_run
 from feschtgsport.sources import Context
 from feschtgsport.storage import Store, default_path
 
@@ -76,16 +75,11 @@ def cmd_collect(args) -> int:
         _fail("no source selected")
     with Store(args.db) as store:
         current = settings.load(store)
+        options = current.source_options()
+        options["plz"] = args.plz or options["plz"]
+        options["terms"] = [*(args.term or []), *options["terms"]]
         results = asyncio.run(
-            collect(
-                chosen,
-                store,
-                plz=args.plz or current.plz,
-                lidl_store=current.lidl_store or None,
-                limit=args.limit,
-                terms=args.term,
-                parallel=args.parallel,
-            )
+            collect(chosen, store, limit=args.limit, parallel=args.parallel or current.parallel, **options)
         )
     for result in results:
         detail = f"{result.products} products, {result.offers} offers, {result.leaflets} leaflets"
@@ -228,7 +222,7 @@ def cmd_schedule(args) -> int:
         _collect_safely(args)
     while True:
         now = datetime.now()
-        moment = next_run(now, args.at)
+        moment = settings.Schedule(times=[args.at]).next_run(now)
         logging.info("next collection at %s", moment.isoformat(timespec="minutes"))
         time.sleep((moment - now).total_seconds())
         _collect_safely(args)
@@ -289,7 +283,7 @@ def main(argv=None) -> int:
         sp.add_argument("--plz", default=None, help="postcode for regional leaflets and offers")
         sp.add_argument("--limit", type=int, default=None, help="stop each source after N records")
         sp.add_argument("--term", action="append", help="extra search term (marktguru, lidl, gurkerl)")
-        sp.add_argument("--parallel", type=_positive, default=4)
+        sp.add_argument("--parallel", type=_positive, default=None, help="sources at the same time")
         sp.add_argument("--stable-only", action="store_true", help="skip experimental sources")
 
     sp = sub.add_parser("collect", help="run sources and store the results")

@@ -1,0 +1,193 @@
+"""The open endpoints: leaflets, offers, articles with their price history, and pictures."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import date, timedelta
+from typing import Literal, Optional
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+
+from feschtgsport import __version__
+from feschtgsport.storage import Store
+from feschtgsport.web import schemas
+from feschtgsport.web.deps import StoreDep
+from feschtgsport.web.media import page_images
+from feschtgsport.web.names import REGION_NAMES, chain_name, display_title
+
+router = APIRouter(prefix="/api")
+
+ChainQuery = Query(default=None, max_length=40, description="Only this chain, e.g. billa")
+TextQuery = Query(default="", max_length=100, description="Every word must occur")
+
+
+def _flat(row: sqlite3.Row) -> dict:
+    """A database row with the chain's readable name."""
+    return {**dict(row), "chain_name": chain_name(row["chain"])}
+
+
+def _chain_counts(counts: dict[str, int]) -> list[schemas.ChainCount]:
+    """The filter entries, sorted by name."""
+    entries = [schemas.ChainCount(chain=chain, name=chain_name(chain), count=count) for chain, count in counts.items()]
+    return sorted(entries, key=lambda entry: entry.name.casefold())
+
+
+def _total(counts: dict[str, int], chain: Optional[str]) -> int:
+    """The number of results with the chain filter applied."""
+    return counts.get(chain, 0) if chain else sum(counts.values())
+
+
+@router.get("/health", tags=["status"])
+def health(store: Store = StoreDep) -> dict:
+    """Answers when the app and its database work; Docker's health check asks here."""
+    store.db.execute("SELECT 1")
+    return {"status": "ok"}
+
+
+@router.get("/status", tags=["status"])
+def status(request: Request, store: Store = StoreDep) -> schemas.Status:
+    """How much data there is and how fresh it is."""
+    finished = [run["finished"] for run in store.last_runs() if run["status"] == "ok" and run["finished"]]
+    totals = store.totals()
+    return schemas.Status(
+        version=__version__,
+        last_collected=max(finished, default=None),
+        collecting=request.app.state.runner.running,
+        products=totals["products"],
+        offers=totals["offers"],
+        leaflets=totals["leaflets"],
+    )
+
+
+def _leaflet(row: sqlite3.Row, today: date, offers: int) -> dict:
+    """The fields of a leaflet that both the overview and the detail show."""
+    images = page_images(row)
+    has_cover = bool(images or row["cover"] or row["pdf_url"])
+    return {
+        **dict(row),
+        "chain_name": chain_name(row["chain"]),
+        "title": display_title(row["title"], row["chain"]),
+        "upcoming": bool(row["valid_from"] and row["valid_from"] > today.isoformat()),
+        "is_new": row["first_seen"] >= (today - timedelta(days=1)).isoformat(),
+        "region": REGION_NAMES.get(row["region"] or "", row["region"]),
+        "pages": len(images) or row["pages"],
+        "offers": offers,
+        "cover": f"/api/cover/{row['source']}/{row['id']}" if has_cover else None,
+        "readable": bool(images or row["pdf_url"]),
+    }
+
+
+@router.get("/leaflets", tags=["leaflets"])
+def leaflets(chain: Optional[str] = ChainQuery, store: Store = StoreDep) -> schemas.LeafletList:
+    """Leaflets valid today or later, the running ones first."""
+    today = date.today()
+    counts = store.leaflet_offer_counts()
+    found = [
+        schemas.LeafletSummary(**_leaflet(row, today, counts.get((row["source"], row["id"]), 0)))
+        for row in store.current_leaflets(chain, today)
+    ]
+    found.sort(key=lambda leaflet: (leaflet.upcoming, leaflet.chain_name.casefold(), leaflet.valid_from or ""))
+    return schemas.LeafletList(today=today.isoformat(), leaflets=found)
+
+
+def _stored_leaflet(store: Store, source: str, leaflet_id: str) -> sqlite3.Row:
+    """The leaflet, or a 404."""
+    row = store.leaflet(source, leaflet_id)
+    if not row:
+        raise HTTPException(404, "leaflet_not_found")
+    return row
+
+
+@router.get("/leaflets/{source}/{leaflet_id}", tags=["leaflets"])
+def leaflet(source: str, leaflet_id: str, store: Store = StoreDep) -> schemas.LeafletDetail:
+    """One leaflet with its page pictures. Pictures that need a fresh signature go through this server."""
+    from feschtgsport.sources import ipaper
+
+    row = _stored_leaflet(store, source, leaflet_id)
+    images = [
+        f"/api/page/{source}/{leaflet_id}/{number}" if ipaper.is_image(url) else url
+        for number, url in enumerate(page_images(row))
+    ]
+    offers = store.leaflet_offer_counts().get((source, leaflet_id), 0)
+    pdf_address = f"/api/pdf/{source}/{leaflet_id}" if row["pdf_url"] else None
+    return schemas.LeafletDetail(**{**_leaflet(row, date.today(), offers), "page_images": images, "pdf": pdf_address})
+
+
+@router.get("/leaflets/{source}/{leaflet_id}/offers", tags=["leaflets"])
+def leaflet_offers(source: str, leaflet_id: str, store: Store = StoreDep) -> list[schemas.Offer]:
+    """The products printed in a leaflet, for chains that list them."""
+    return [schemas.Offer(**_flat(row)) for row in store.leaflet_offers(source, leaflet_id)]
+
+
+@router.get("/offers", tags=["offers"])
+def offers(
+    q: str = TextQuery,
+    chain: Optional[str] = ChainQuery,
+    sort: Literal["relevance", "discount", "unit_price", "price", "ending"] = "relevance",
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    store: Store = StoreDep,
+) -> schemas.OfferPage:
+    """Promotions that run now or start within a week."""
+    counts = store.count_offers(q)
+    rows = store.current_offers(q, chain, limit=limit, offset=offset, sort=sort)
+    return schemas.OfferPage(
+        total=_total(counts, chain), chains=_chain_counts(counts), items=[schemas.Offer(**_flat(row)) for row in rows]
+    )
+
+
+@router.get("/products", tags=["products"])
+def products(
+    q: str = TextQuery,
+    chain: Optional[str] = ChainQuery,
+    sort: Literal["relevance", "unit_price", "price", "name"] = "relevance",
+    old: bool = Query(default=False, description="Also articles no chain has listed for two weeks"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    store: Store = StoreDep,
+) -> schemas.ProductPage:
+    """Articles of every chain with their latest price."""
+    day = None if old else date.today()
+    counts = store.count_products(q, day)
+    rows = store.search_products(q, chain, limit, offset=offset, sort=sort, day=day)
+    return schemas.ProductPage(
+        total=_total(counts, chain), chains=_chain_counts(counts), items=[schemas.Product(**_flat(row)) for row in rows]
+    )
+
+
+@router.get("/products/{chain}/{product_id:path}", tags=["products"])
+def product(chain: str, product_id: str, store: Store = StoreDep) -> schemas.ProductDetail:
+    """One article, every change of its price, and the same article at other chains."""
+    row = store.product(chain, product_id)
+    if not row:
+        raise HTTPException(404, "product_not_found")
+    return schemas.ProductDetail(
+        product=schemas.Product(**_flat(row)),
+        history=[schemas.PricePoint(**dict(point)) for point in store.history(chain, product_id)],
+        elsewhere=[schemas.Product(**_flat(other)) for other in store.same_article(row)],
+    )
+
+
+@router.get("/cover/{source}/{leaflet_id}", tags=["pictures"], response_class=Response)
+async def cover(request: Request, source: str, leaflet_id: str, store: Store = StoreDep) -> Response:
+    """A small picture of the leaflet's first page."""
+    return await request.app.state.media.cover(_stored_leaflet(store, source, leaflet_id))
+
+
+@router.get("/page/{source}/{leaflet_id}/{number}", tags=["pictures"], response_class=Response)
+async def page(request: Request, source: str, leaflet_id: str, number: int, store: Store = StoreDep) -> Response:
+    """One page picture through this server, counted from 0."""
+    row = _stored_leaflet(store, source, leaflet_id)
+    images = page_images(row)
+    if not 0 <= number < len(images):
+        raise HTTPException(404, "page_not_found")
+    return await request.app.state.media.relay(row, images[number], "image/", 7 * 86400)
+
+
+@router.get("/pdf/{source}/{leaflet_id}", tags=["pictures"], response_class=Response)
+async def pdf(request: Request, source: str, leaflet_id: str, store: Store = StoreDep) -> Response:
+    """The leaflet's PDF through this server."""
+    row = _stored_leaflet(store, source, leaflet_id)
+    if not row["pdf_url"]:
+        raise HTTPException(404, "no_pdf")
+    return await request.app.state.media.relay(row, row["pdf_url"], "application/pdf", 86400)

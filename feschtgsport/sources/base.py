@@ -21,15 +21,25 @@ from feschtgsport.http import Http
 from feschtgsport.models import Leaflet, Offer, Product, Record
 
 
+def _marktguru_keys() -> Optional[tuple[str, str]]:
+    """marktguru's API and client key from the environment, when both are set."""
+    keys = os.environ.get("FESCHTGSPORT_MARKTGURU_APIKEY"), os.environ.get("FESCHTGSPORT_MARKTGURU_CLIENTKEY")
+    return keys if all(keys) else None  # type: ignore[return-value]
+
+
 @dataclass
 class Context:
+    """What a source needs to know for one run."""
+
     http: Http
     plz: str = field(default_factory=lambda: os.environ.get("FESCHTGSPORT_PLZ", "1010"))
     # stop after this many records per source (for trying a source out)
     limit: Optional[int] = None
-    # extra search terms for sources that need a query (marktguru)
+    # extra search terms for sources that need a query (marktguru, lidl, gurkerl)
     terms: list[str] = field(default_factory=list)
     lidl_store: Optional[str] = field(default_factory=lambda: os.environ.get("FESCHTGSPORT_LIDL_STORE"))
+    # used instead of the keys on marktguru's homepage
+    marktguru_keys: Optional[tuple[str, str]] = field(default_factory=_marktguru_keys)
 
 
 class Source:

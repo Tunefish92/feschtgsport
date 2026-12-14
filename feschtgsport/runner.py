@@ -1,5 +1,5 @@
-"""Starts collections from the running web app: once a day by itself, or when
-somebody presses the button on the admin page.
+"""Starts collections from the running web app: by itself at the times set on the
+admin page, or when somebody presses the button there.
 
 A collection runs in its own thread with its own event loop and database
 connection, so parsing and storing 40,000 articles never holds up a page. Only
@@ -12,7 +12,7 @@ import asyncio
 import logging
 import threading
 from dataclasses import asdict, dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -31,13 +31,6 @@ class Busy(Exception):
     """A collection or an import is already running."""
 
 
-def next_run(now: datetime, at: str) -> datetime:
-    """The next time the clock shows `at` ("06:15"), today or tomorrow."""
-    hour, minute = (int(part) for part in at.split(":"))
-    moment = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    return moment if moment > now else moment + timedelta(days=1)
-
-
 @dataclass
 class Job:
     """The running or last job, as the admin page shows it."""
@@ -52,7 +45,7 @@ class Job:
 
 
 class Runner:
-    """Owns the one background job and the daily schedule."""
+    """Owns the one background job and the schedules for articles, promotions and leaflets."""
 
     def __init__(self, db_path: str, http_factory: Callable[[], Http] = Http):
         self.db_path = db_path
@@ -63,7 +56,7 @@ class Runner:
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._task: Optional[asyncio.Task] = None
         self._scheduler: Optional[asyncio.Task] = None
-        self._next: Optional[datetime] = None
+        self._next: dict[str, datetime] = {}
 
     # ------------------------------------------------------------------
     # state
@@ -74,9 +67,9 @@ class Runner:
         return self._thread is not None and self._thread.is_alive()
 
     @property
-    def next_collection(self) -> Optional[datetime]:
-        """When the daily collection starts next; None when it is switched off."""
-        return self._next
+    def next_runs(self) -> dict[str, datetime]:
+        """When each kind of source is collected next; a kind that is switched off is missing."""
+        return dict(self._next)
 
     def snapshot(self) -> Optional[dict]:
         """A copy of the job for the API, safe to read while the job goes on."""
@@ -111,11 +104,11 @@ class Runner:
                 await collect(
                     chosen,
                     store,
-                    plz=current.plz,
-                    lidl_store=current.lidl_store or None,
                     limit=limit,
+                    parallel=current.parallel,
                     http=http,
                     on_progress=self._remember,
+                    **current.source_options(),
                 )
 
         self._start(job, work)
@@ -211,26 +204,58 @@ class Runner:
             await asyncio.to_thread(thread.join, 10)
 
     async def _watch_clock(self) -> None:
-        """Starts the daily collection. The settings are read every time, so a
-        new time counts at once, and an error only costs this one look."""
-        due: Optional[datetime] = None
-        planned_for = None
+        """Looks at the clock until the app stops; an error only costs one look."""
+        clock = Clock()
         while True:
             try:
                 with Store(self.db_path) as store:
                     current = settings.load(store)
-                now = datetime.now()
-                plan = (current.auto_collect, current.collect_at)
-                if plan != planned_for:
-                    planned_for = plan
-                    due = next_run(now, current.collect_at) if current.auto_collect else None
-                if due and now >= due:
-                    due = next_run(now, current.collect_at)
-                    chosen = [source for source in sources.select() if source.name not in current.disabled_sources]
-                    self.start_collection(chosen, trigger="schedule")
-                self._next = due
+                waiting = clock.look(datetime.now(), current)
+                self._next = dict(clock.next_runs)
+                if waiting and not self.running:
+                    chosen = [
+                        source
+                        for source in sources.select(kinds=sorted(waiting))
+                        if source.name not in current.disabled_sources
+                    ]
+                    if chosen:
+                        self.start_collection(chosen, trigger="schedule")
+                    clock.done()
             except Busy:
-                log.warning("the daily collection was skipped: another job is still running")
+                pass  # somebody pressed the button a moment earlier; the next look tries again
             except Exception:
-                log.exception("the daily collection could not be started")
+                log.exception("the planned collection could not be started")
             await asyncio.sleep(CHECK_EVERY)
+
+
+class Clock:
+    """Knows which kinds of sources are due. What is due waits here until the
+    running job is done, so a long collection never swallows the next one."""
+
+    def __init__(self) -> None:
+        self.next_runs: dict[str, datetime] = {}
+        self._plans: dict[str, settings.Schedule] = {}
+        self._waiting: set[str] = set()
+
+    def look(self, now: datetime, current: settings.Settings) -> set[str]:
+        """Returns the kinds that should be collected now. A changed schedule counts at once."""
+        for kind in settings.KINDS:
+            plan = getattr(current, kind)
+            due = self.next_runs.get(kind)
+            if self._plans.get(kind) == plan and not (due and now >= due):
+                continue
+            if self._plans.get(kind) == plan:
+                self._waiting.add(kind)
+            elif not plan.enabled:
+                self._waiting.discard(kind)
+            self._plans[kind] = plan
+            moment = plan.next_run(now)
+            if moment:
+                self.next_runs[kind] = moment
+            else:
+                self.next_runs.pop(kind, None)
+        return set(self._waiting)
+
+    def done(self) -> None:
+        """Everything that was due has been started."""
+        self._waiting.clear()
