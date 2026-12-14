@@ -52,8 +52,9 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
   The admin password is no setting; it stays an environment variable.
 - Endpoints below `/api/admin` go into the router in `web/admin.py`, which
   checks the login. Changes need the `X-Feschtgsport` header.
-- The page loads nothing from other sites; pictures and PDFs go through
-  `web/media.py`.
+- The page runs no code or fonts from other sites (the CSP in `web/app.py`
+  enforces it). Only pictures may come straight from the chains; covers, PDFs and
+  pictures of hosts that refuse other sites go through `web/media.py`.
 - Interface text is German, code and documents are English.
 - Every function, method and type has a docstring (doc comment in TypeScript).
   Run `ruff format`, `ruff check` and Prettier on what you touched.

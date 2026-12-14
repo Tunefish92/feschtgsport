@@ -18,8 +18,8 @@ The page is in German and opens on port 8080:
 - **Preise**: search the articles of all chains at once, and see the price history of each one as a chart.
 - **Verwaltung**: the admin area, see below.
 
-Light and dark mode. Fonts and scripts come with the app; the page loads nothing from other sites, and leaflet
-pictures go through your server.
+Light and dark mode. Fonts and scripts come with the app. Only pictures of leaflet pages and articles are loaded from
+the chains' own servers, without telling them which page you came from.
 
 ## Quick start with Docker
 
@@ -133,7 +133,8 @@ feschtgsport status                         # last run of every source
 feschtgsport serve                          # the web page, with the schedules
 ```
 
-In the container: `docker exec feschtgsport feschtgsport status`.
+In the container: `docker exec -u 1000 feschtgsport feschtgsport status`, with your `PUID` instead of 1000. Without
+`-u` it runs as root and can leave files in the data folder that the app may not change.
 
 ### Price history since 2017
 
