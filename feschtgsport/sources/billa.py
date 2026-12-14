@@ -75,7 +75,7 @@ class BillaLeaflets(_BillaLeaflets):
     chain = "billa"
     group, prefix, label = "billa-at", "billa_fb", "BILLA"
     endpoint = "view.publitas.com/billa-at"
-    description = "BILLA leaflets for your province, with page images and every product printed in them."
+    description = "BILLA leaflets for your province, with page images."
 
 
 class BillaPlusLeaflets(_BillaLeaflets):
@@ -83,4 +83,4 @@ class BillaPlusLeaflets(_BillaLeaflets):
     chain = "billa-plus"
     group, prefix, label = "billa-plus", "billa_plus_fb", "BILLA PLUS"
     endpoint = "view.publitas.com/billa-plus"
-    description = "BILLA PLUS leaflets for your province, with page images and every product printed in them."
+    description = "BILLA PLUS leaflets for your province, with page images."

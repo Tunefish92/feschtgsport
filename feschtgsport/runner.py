@@ -57,6 +57,8 @@ class Runner:
         self._task: Optional[asyncio.Task] = None
         self._scheduler: Optional[asyncio.Task] = None
         self._next: dict[str, datetime] = {}
+        self._wake = asyncio.Event()
+        self._app_loop: Optional[asyncio.AbstractEventLoop] = None
 
     # ------------------------------------------------------------------
     # state
@@ -193,7 +195,14 @@ class Runner:
         """Starts watching the clock; called once when the web app starts."""
         with Store(self.db_path) as store:
             store.close_interrupted_runs()
+        self._app_loop = asyncio.get_running_loop()
         self._scheduler = asyncio.create_task(self._watch_clock())
+
+    def settings_changed(self) -> None:
+        """Makes the clock read the settings now, so a time one minute ahead is not missed.
+        May be called from any thread."""
+        if self._app_loop and not self._app_loop.is_closed():
+            self._app_loop.call_soon_threadsafe(self._wake.set)
 
     async def shutdown(self) -> None:
         """Ends the schedule and the running job when the web app stops."""
@@ -206,10 +215,14 @@ class Runner:
     async def _watch_clock(self) -> None:
         """Looks at the clock until the app stops; an error only costs one look."""
         clock = Clock()
+        new = True
         while True:
             try:
                 with Store(self.db_path) as store:
                     current = settings.load(store)
+                    if new and not store.last_runs():
+                        clock.everything_is_due(current)
+                new = False
                 waiting = clock.look(datetime.now(), current)
                 self._next = dict(clock.next_runs)
                 if waiting and not self.running:
@@ -225,7 +238,11 @@ class Runner:
                 pass  # somebody pressed the button a moment earlier; the next look tries again
             except Exception:
                 log.exception("the planned collection could not be started")
-            await asyncio.sleep(CHECK_EVERY)
+            try:
+                await asyncio.wait_for(self._wake.wait(), CHECK_EVERY)
+            except TimeoutError:
+                pass
+            self._wake.clear()
 
 
 class Clock:
@@ -236,6 +253,10 @@ class Clock:
         self.next_runs: dict[str, datetime] = {}
         self._plans: dict[str, settings.Schedule] = {}
         self._waiting: set[str] = set()
+
+    def everything_is_due(self, current: settings.Settings) -> None:
+        """Lets every schedule that is switched on start now: a new installation has nothing to show."""
+        self._waiting = {kind for kind in settings.KINDS if getattr(current, kind).enabled}
 
     def look(self, now: datetime, current: settings.Settings) -> set[str]:
         """Returns the kinds that should be collected now. A changed schedule counts at once."""

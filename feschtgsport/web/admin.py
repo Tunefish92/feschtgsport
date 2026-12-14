@@ -187,12 +187,13 @@ def read_settings(store: Store = StoreDep) -> settings.Settings:
 
 
 @router.put("/settings")
-def write_settings(body: settings.Settings, store: Store = StoreDep) -> settings.Settings:
+def write_settings(body: settings.Settings, request: Request, store: Store = StoreDep) -> settings.Settings:
     """Saves the settings. Values that did not change keep following the environment variables."""
     before = settings.load(store)
     changed = {name for name in settings.Settings.model_fields if getattr(body, name) != getattr(before, name)}
     if changed:
         settings.save(store, body, only=changed)
+        request.app.state.runner.settings_changed()
     return settings.load(store)
 
 

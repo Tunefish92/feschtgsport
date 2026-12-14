@@ -94,6 +94,7 @@ async def test_schedule_collects_the_enabled_sources(runner, monkeypatch):
     monkeypatch.setattr(Clock, "look", lambda self, now, current: set() if started else {"offers"})
     monkeypatch.setattr(runner, "start_collection", lambda chosen, trigger: started.append((chosen, trigger)))
     with Store(runner.db_path) as store:
+        store.start_run("billa", "catalog")
         settings.save(store, settings.Settings(disabled_sources=["spar-aktionen"]))
     await runner.start_schedule()
     for _ in range(200):
@@ -104,6 +105,34 @@ async def test_schedule_collects_the_enabled_sources(runner, monkeypatch):
     chosen, trigger = started[0]
     names = {source.name for source in chosen}
     assert trigger == "schedule" and "billa-aktionen" in names and not names & {"spar-aktionen", "billa"}
+
+
+def test_a_new_installation_collects_at_once():
+    clock = Clock()
+    plan = settings.Settings(catalog=Schedule(enabled=False))
+    clock.everything_is_due(plan)
+    assert clock.look(datetime(2026, 12, 14, 20, 0), plan) == {"offers", "leaflets"}
+
+
+async def test_a_saved_schedule_counts_at_once(runner):
+    import asyncio
+
+    with Store(runner.db_path) as store:
+        store.start_run("billa", "catalog")
+    await runner.start_schedule()  # looks at the clock only every 20 seconds
+    for _ in range(200):
+        if runner.next_runs:
+            break
+        await asyncio.sleep(0.01)
+    with Store(runner.db_path) as store:
+        settings.save(store, settings.Settings(catalog=Schedule(enabled=False)))
+    runner.settings_changed()
+    for _ in range(200):
+        if "catalog" not in runner.next_runs:
+            break
+        await asyncio.sleep(0.01)
+    await runner.shutdown()
+    assert set(runner.next_runs) == {"offers", "leaflets"}
 
 
 def test_only_one_collection_at_a_time(runner):

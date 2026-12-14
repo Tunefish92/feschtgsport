@@ -39,6 +39,12 @@ class Chains:
             return httpx.Response(200, headers={"content-type": "text/html"}, text="<script>alert(1)</script>")
         if "gone" in str(request.url):
             return httpx.Response(404)
+        if "part.pdf" in str(request.url):
+            part = request.headers.get("range")
+            headers = {"content-type": "application/pdf", "accept-ranges": "bytes"}
+            if part:
+                return httpx.Response(206, headers={**headers, "content-range": "bytes 0-3/9"}, content=b"%PDF")
+            return httpx.Response(200, headers=headers, content=b"%PDF-1.7\n")
         return httpx.Response(200, headers={"content-type": "image/jpeg"}, content=picture())
 
 
@@ -216,7 +222,7 @@ def test_status_and_health(client):
 def test_cover_is_made_once_and_small(client, chains):
     for _ in range(2):
         answer = client.get("/api/cover/billa-plus-flugblatt/kw51")
-        assert answer.status_code == 200 and answer.headers["content-type"] == "image/jpeg"
+        assert answer.status_code == 200 and answer.headers["content-type"] == "image/webp"
     assert Image.open(io.BytesIO(answer.content)).size[0] == 480
     assert chains.requests == ["https://p/1.jpg"]
 
@@ -229,6 +235,17 @@ def test_only_stored_pictures_are_passed_on(client):
     assert client.get(f"{page}/5").status_code == 404 and client.get(f"{page}/-1").status_code == 404
     assert client.get("/api/pdf/billa-plus-flugblatt/kw51").status_code == 404
     assert client.get("/api/pdf/mueller-flugblatt/d.pdf").status_code == 502  # a picture instead of a PDF
+
+
+def test_a_pdf_can_be_read_in_parts(tmp_path, chains):
+    path = str(tmp_path / "p.db")
+    with Store(path) as store:
+        store.save_leaflets([Leaflet(source="m", chain="mueller", id="1", title="F", pdf_url="https://m/part.pdf")])
+    with TestClient(create_app(path, media_transport=httpx.MockTransport(chains))) as client:
+        whole = client.get("/api/pdf/m/1")
+        part = client.get("/api/pdf/m/1", headers={"range": "bytes=0-3"})
+    assert whole.status_code == 200 and whole.headers["accept-ranges"] == "bytes" and whole.headers["content-length"]
+    assert (part.status_code, part.content, part.headers["content-range"]) == (206, b"%PDF", "bytes 0-3/9")
 
 
 # ----------------------------------------------------------------------

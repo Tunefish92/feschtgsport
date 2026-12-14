@@ -190,4 +190,6 @@ async def pdf(request: Request, source: str, leaflet_id: str, store: Store = Sto
     row = _stored_leaflet(store, source, leaflet_id)
     if not row["pdf_url"]:
         raise HTTPException(404, "no_pdf")
-    return await request.app.state.media.relay(row, row["pdf_url"], "application/pdf", 86400)
+    return await request.app.state.media.relay(
+        row, row["pdf_url"], "application/pdf", 86400, request.headers.get("range")
+    )

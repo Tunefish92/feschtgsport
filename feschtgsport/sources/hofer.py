@@ -174,7 +174,7 @@ class HoferLeaflets(LeafletSource):
     name = "hofer-flugblatt"
     chain = "hofer"
     endpoint = "publish.prod.emea.cms.aldi.cx + katalog.hofer.at (Publitas)"
-    description = "HOFER leaflets (current and next week) with every product printed in them."
+    description = "HOFER leaflets (current and next week) with page images."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet | Offer]:
         cms = await ctx.http.get_json(CMS, ok=(404,))

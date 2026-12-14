@@ -37,7 +37,7 @@ def page_images(leaflet: sqlite3.Row) -> list[str]:
 
 
 def _shrink_image(source: str, target: Path) -> None:
-    """Saves a small JPEG of a picture; runs in a worker thread."""
+    """Saves a small copy of a picture; runs in a worker thread."""
     from PIL import Image
 
     with Image.open(source) as image:
@@ -48,7 +48,7 @@ def _shrink_image(source: str, target: Path) -> None:
 
 
 def _render_pdf(source: str, target: Path) -> None:
-    """Saves the first page of a PDF as a small JPEG; runs in a worker thread."""
+    """Saves the first page of a PDF as a small picture; runs in a worker thread."""
     import pypdfium2
 
     pdf = pypdfium2.PdfDocument(source)
@@ -63,7 +63,7 @@ def _save(picture, target: Path) -> None:
     """Writes the cover under a temporary name first, so a half-written file is never served."""
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_suffix(".part")
-    picture.save(partial, "JPEG", quality=80, optimize=True)
+    picture.save(partial, "WEBP", quality=72)
     partial.replace(target)
 
 
@@ -127,9 +127,14 @@ class Media:
             raise HTTPException(502, "leaflet_host_refused")
         return response
 
-    async def relay(self, leaflet: sqlite3.Row, url: str, allowed: str, max_age: int) -> StreamingResponse:
-        """Passes a file through while it arrives. `allowed` is the start of the only content type let through."""
-        request = self.client.build_request("GET", await self._address(leaflet, url))
+    async def relay(
+        self, leaflet: sqlite3.Row, url: str, allowed: str, max_age: int, part: Optional[str] = None
+    ) -> StreamingResponse:
+        """Passes a file through while it arrives. `allowed` is the start of the only content type
+        let through; `part` is the visitor's Range header, so a PDF can be read page by page."""
+        # a part of a compressed answer would be useless, so the file is asked for as it is
+        headers = {"accept-encoding": "identity", **({"range": part} if part else {})}
+        request = self.client.build_request("GET", await self._address(leaflet, url), headers=headers)
         try:
             upstream = await self.client.send(request, stream=True)
         except httpx.HTTPError as exc:
@@ -149,10 +154,13 @@ class Media:
             finally:
                 await upstream.aclose()
 
-        headers = {"cache-control": f"public, max-age={max_age}"}
-        if upstream.headers.get("content-length") and not upstream.headers.get("content-encoding"):
-            headers["content-length"] = upstream.headers["content-length"]
-        return StreamingResponse(body(), media_type=content_type, headers=headers)
+        answer = {"cache-control": f"public, max-age={max_age}"}
+        if not upstream.headers.get("content-encoding"):
+            for name in ("content-length", "content-range", "accept-ranges"):
+                if upstream.headers.get(name):
+                    answer[name] = upstream.headers[name]
+        status = 206 if upstream.status_code == 206 else 200
+        return StreamingResponse(body(), status_code=status, media_type=content_type, headers=answer)
 
     async def cover(self, leaflet: sqlite3.Row) -> FileResponse:
         """A small picture of the first page, made once and kept."""
@@ -162,14 +170,14 @@ class Media:
             raise HTTPException(404, "no_cover")
         is_pdf = not images and not leaflet["cover"]
         key = hashlib.sha256(url.encode()).hexdigest()[:40]
-        target = self._covers / f"{key}.jpg"
+        target = self._covers / f"{key}.webp"
         async with self._locks.setdefault(key, asyncio.Lock()):
             if not target.exists():
                 async with self._slots:
                     await self._make_cover(await self._address(leaflet, url), target, is_pdf)
             else:
                 target.touch()  # still looked at, so not deleted as old
-        return FileResponse(target, media_type="image/jpeg", headers={"cache-control": "public, max-age=604800"})
+        return FileResponse(target, media_type="image/webp", headers={"cache-control": "public, max-age=604800"})
 
     async def _make_cover(self, url: str, target: Path, is_pdf: bool) -> None:
         """Downloads the picture or PDF to a temporary file and shrinks it."""
