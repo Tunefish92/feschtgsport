@@ -5,8 +5,10 @@ import { ChainFilter } from "../components/ChainFilter";
 import { ListControls } from "../components/ListControls";
 import { ErrorNote, Note } from "../components/Message";
 import { MoreButton } from "../components/MoreButton";
-import { PriceRow } from "../components/PriceRow";
-import { fullName, todayIso, validity } from "../lib/format";
+import { PageHead } from "../components/PageHead";
+import { OfferCard } from "../components/PriceCard";
+import { CardSkeletons } from "../components/Skeleton";
+import { todayIso } from "../lib/format";
 import { useQuery } from "../lib/router";
 import { usePaged } from "../lib/useApi";
 import { useDebounced } from "../lib/useDebounced";
@@ -25,23 +27,36 @@ export function OffersPage() {
   useTitle("Aktionen");
   const [saved, save] = useQuery("q");
   const [chain, setChain] = useQuery("kette");
-  const [sort, setSort] = useQuery("sort");
+  const [chosen, setSort] = useQuery("sort");
   const [text, setText] = useState(saved);
   const settled = useDebounced(text.trim());
   useEffect(() => save(settled), [settled, save]);
 
+  // without a search word there is nothing to match, so the best discounts come first
+  const standard = settled ? "relevance" : "discount";
+  const sort = chosen || standard;
   const list = usePaged<Offer>(`/api/offers${query({ q: settled, chain, sort })}`);
   const today = todayIso();
   return (
     <>
-      <h1 className="visually-hidden">Aktionen</h1>
+      <PageHead
+        icon="percent"
+        label="Aktionen"
+        title={
+          <>
+            Was gerade <span className="accent-text">weniger kostet</span>
+          </>
+        }
+      >
+        Alle Aktionen, die jetzt laufen oder in den nächsten sieben Tagen beginnen.
+      </PageHead>
       <ListControls
         query={text}
         onQuery={setText}
         placeholder="Aktion suchen, z. B. Butter"
-        sort={sort || "relevance"}
+        sort={sort}
         sorts={SORTS}
-        onSort={(value) => setSort(value === "relevance" ? "" : value)}
+        onSort={(value) => setSort(value === standard ? "" : value)}
       />
       {list.page && <ChainFilter chains={list.page.chains} value={chain} onChange={setChain} />}
       {list.error ? <ErrorNote error={list.error} /> : null}
@@ -52,39 +67,13 @@ export function OffersPage() {
             : "Gerade sind keine Aktionen gespeichert."}
         </Note>
       )}
-      {!list.page && !list.error && <div className="loading" aria-busy="true" />}
+      {!list.page && !list.error && <CardSkeletons count={15} />}
       {list.page && list.page.total > 0 && (
         <>
-          <ol className="rows" aria-busy={list.loading}>
-            {list.page.items.map((offer) => {
-              const name = fullName(offer.brand, offer.title);
-              return (
-                <PriceRow
-                  key={`${offer.source}/${offer.id}`}
-                  image={offer.image}
-                  title={
-                    offer.url ? (
-                      <a href={offer.url} target="_blank" rel="noreferrer">
-                        {name}
-                      </a>
-                    ) : (
-                      name
-                    )
-                  }
-                  details={[
-                    offer.chainName,
-                    validity(offer.validFrom, offer.validTo, today),
-                    offer.sizeText,
-                    offer.requiresLoyalty && "mit Kundenkarte",
-                    offer.conditions,
-                  ]}
-                  price={offer.price}
-                  regularPrice={offer.regularPrice}
-                  unitPrice={offer.unitPrice}
-                  unit={offer.unit}
-                />
-              );
-            })}
+          <ol className="cards" aria-busy={list.loading}>
+            {list.page.items.map((offer, index) => (
+              <OfferCard key={`${offer.source}/${offer.id}`} offer={offer} today={today} eager={index < 4} />
+            ))}
           </ol>
           <MoreButton shown={list.page.items.length} total={list.page.total} busy={list.loadingMore} more={list.more} />
         </>

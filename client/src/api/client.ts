@@ -1,5 +1,6 @@
 import type {
   CollectRequest,
+  Dashboard,
   Database,
   JobState,
   LeafletDetail,
@@ -109,6 +110,7 @@ export function query(values: Record<string, string | number | boolean | null | 
 /** The addresses of everything that can be read, typed by what comes back (see useApi). */
 export const urls = {
   status: "/api/status" as Url<Status>,
+  dashboard: "/api/dashboard" as Url<Dashboard>,
   leaflets: "/api/leaflets" as Url<LeafletList>,
   leaflet: (source: string, id: string) => path("leaflets", source, id) as Url<LeafletDetail>,
   leafletOffers: (source: string, id: string) => `${path("leaflets", source, id)}/offers` as Url<Offer[]>,

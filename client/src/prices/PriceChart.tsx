@@ -117,6 +117,7 @@ export function PriceChart({ history, until }: { history: PricePoint[]; until: s
               height={inner.height}
             />
           )}
+          <path className="chart-area" d={`${line}V${y(bottom)}H${MARGIN.left}Z`} />
           <path className="chart-line" d={line} />
           <circle className="chart-end" cx={x(last.to)} cy={y(last.point.price!)} r={5} />
           <text className="chart-value" x={x(last.to) + 10} y={y(last.point.price!) + 5}>

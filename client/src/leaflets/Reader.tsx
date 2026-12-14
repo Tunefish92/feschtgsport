@@ -100,7 +100,7 @@ function Book({ leaflet }: { leaflet: LeafletDetail }) {
     <div className="reader-pages" onKeyDown={onKey}>
       {pages === null ? (
         <div className="stage stage-waiting" aria-busy="true">
-          {leaflet.cover && <img src={leaflet.cover} alt="" />}
+          {leaflet.cover && <img src={leaflet.cover} alt="" width={240} height={320} />}
           <p>Seiten werden geladen …</p>
         </div>
       ) : zoomed ? (
@@ -155,7 +155,7 @@ export function Reader({ source, id }: { source: string; id: string }) {
 
   /** The overview is below the dialog, so closing only changes the address. */
   function close() {
-    navigate(`/${location.search}`);
+    navigate(`/flugblaetter${location.search}`);
   }
 
   return (

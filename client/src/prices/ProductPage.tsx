@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import { ApiError, urls } from "../api/client";
 import type { PricePoint } from "../api/types";
+import { ChainBadge } from "../components/ChainBadge";
+import { Icon } from "../components/Icon";
 import { Link } from "../components/Link";
 import { ErrorNote } from "../components/Message";
 import { Picture } from "../components/Picture";
+import { BlankPicture } from "../components/PriceCard";
 import { discount, euro, fullName, longDate, unitPrice } from "../lib/format";
 import { route } from "../lib/router";
 import { useApi } from "../lib/useApi";
@@ -19,14 +22,14 @@ function Extremes({ history }: { history: PricePoint[] }) {
   const lowest = priced.reduce((best, point) => (point.price! < best.price! ? point : best));
   const highest = priced.reduce((best, point) => (point.price! > best.price! ? point : best));
   return (
-    <dl className="facts">
-      <div>
+    <dl className="stats">
+      <div className="stat">
         <dt>Am günstigsten</dt>
         <dd>
           {euro(lowest.price)} <small>ab {longDate(lowest.date)}</small>
         </dd>
       </div>
-      <div>
+      <div className="stat">
         <dt>Am teuersten</dt>
         <dd>
           {euro(highest.price)} <small>ab {longDate(highest.date)}</small>
@@ -77,10 +80,12 @@ export function ProductPage({ chain, id }: { chain: string; id: string }) {
 
   const back: ReactNode = (
     <p className="back">
-      <Link href={`/preise${location.search}`}>← Zur Suche</Link>
+      <Link href={`/preise${location.search}`}>
+        <Icon name="left" /> Zur Suche
+      </Link>
     </p>
   );
-  if (!data || error || loading) {
+  if (!data || error || data.product.chain !== chain || data.product.id !== id) {
     const missing = error instanceof ApiError && error.status === 404;
     return (
       <>
@@ -88,7 +93,7 @@ export function ProductPage({ chain, id }: { chain: string; id: string }) {
         {error && !loading ? (
           <ErrorNote error={error} retry={missing ? undefined : reload} />
         ) : (
-          <div className="loading" aria-busy="true" />
+          <div className="panel skeleton loading" aria-busy="true" />
         )}
       </>
     );
@@ -99,10 +104,14 @@ export function ProductPage({ chain, id }: { chain: string; id: string }) {
   return (
     <article className="product">
       {back}
-      <div className="product-head">
-        <Picture src={product.image} width={160} height={160} eager fallback={<span className="product-blank" />} />
+      <section className="panel product-head">
+        <div className="product-picture">
+          <Picture src={product.image} width={328} height={328} eager fallback={<BlankPicture />} />
+        </div>
         <div>
-          <p className="product-chain">{product.chainName}</p>
+          <p className="product-chain">
+            <ChainBadge chain={product.chain} name={product.chainName} />
+          </p>
           <h1>{name}</h1>
           <p className="muted">
             {[product.sizeText, product.category?.split(" / ").at(-1)].filter(Boolean).join(" · ")}
@@ -110,23 +119,30 @@ export function ProductPage({ chain, id }: { chain: string; id: string }) {
           <p className="product-price">
             <strong>{euro(product.price)}</strong>
             {cheaper > 0 && (
-              <span>
-                statt <s>{euro(product.regularPrice)}</s>, −{cheaper} %
-              </span>
+              <>
+                <span className="saving">−{cheaper} %</span>
+                <span className="muted">
+                  statt <s>{euro(product.regularPrice)}</s>
+                </span>
+              </>
             )}
-            <span>{unitPrice(product.unitPrice, product.unit)}</span>
+            <span className="muted">{unitPrice(product.unitPrice, product.unit)}</span>
           </p>
-          {product.promotionText && <p>{product.promotionText}</p>}
-          {product.loyaltyPrice !== null && <p>Mit Kundenkarte {euro(product.loyaltyPrice)}</p>}
+          {product.promotionText && <p className="product-extra">{product.promotionText}</p>}
+          {product.loyaltyPrice !== null && (
+            <p className="product-extra">Mit Kundenkarte {euro(product.loyaltyPrice)}</p>
+          )}
           {product.url && (
-            <a className="button" href={product.url} target="_blank" rel="noreferrer">
-              Im Shop ansehen
-            </a>
+            <div className="buttons">
+              <a className="button button-main" href={product.url} target="_blank" rel="noreferrer">
+                Im Shop ansehen <Icon name="arrow" />
+              </a>
+            </div>
           )}
         </div>
-      </div>
+      </section>
 
-      <section>
+      <section className="panel">
         <h2>Preisverlauf</h2>
         {history.length > 1 ? (
           <PriceChart history={history} until={product.lastSeen} />
@@ -141,21 +157,19 @@ export function ProductPage({ chain, id }: { chain: string; id: string }) {
       </section>
 
       {elsewhere.length > 0 && (
-        <section>
+        <section className="panel">
           <h2>Derselbe Artikel anderswo</h2>
-          <table className="elsewhere">
-            <tbody>
-              {elsewhere.map((other) => (
-                <tr key={`${other.chain}/${other.id}`}>
-                  <th scope="row">
-                    <Link href={route("preise", other.chain, other.id)}>{other.chainName}</Link>
-                  </th>
-                  <td className="number">{euro(other.price)}</td>
-                  <td className="muted">{other.onPromotion ? "in Aktion" : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="elsewhere">
+            {elsewhere.map((other) => (
+              <li key={`${other.chain}/${other.id}`}>
+                <Link href={route("preise", other.chain, other.id)}>
+                  <ChainBadge chain={other.chain} name={other.chainName} />
+                  <strong>{euro(other.price)}</strong>
+                  {other.onPromotion && <small>in Aktion</small>}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
     </article>

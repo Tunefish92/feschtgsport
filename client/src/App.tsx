@@ -1,7 +1,9 @@
 import { lazy, Suspense } from "react";
+import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { Link } from "./components/Link";
 import { Note } from "./components/Message";
+import { HomePage } from "./home/HomePage";
 import { LeafletsPage } from "./leaflets/LeafletsPage";
 import { usePath } from "./lib/router";
 import { OffersPage } from "./offers/OffersPage";
@@ -16,11 +18,14 @@ const AdminPage = lazy(() => import("./admin/AdminPage").then((module) => ({ def
 function View({ path }: { path: string[] }) {
   const [view = "", first, ...rest] = path;
   const id = rest.join("/");
-  if (view === "" || (view === "flugblatt" && first && id)) {
+  if (view === "") {
+    return <HomePage />;
+  }
+  if (view === "flugblaetter" || (view === "flugblatt" && first && id)) {
     return (
       <>
         <LeafletsPage />
-        {view && <Reader key={`${first}/${id}`} source={first} id={id} />}
+        {first && id && <Reader key={`${first}/${id}`} source={first} id={id} />}
       </>
     );
   }
@@ -35,12 +40,12 @@ function View({ path }: { path: string[] }) {
   }
   return (
     <Note>
-      Diese Seite gibt es nicht. <Link href="/">Zu den Flugblättern</Link>
+      Diese Seite gibt es nicht. <Link href="/">Zur Startseite</Link>
     </Note>
   );
 }
 
-/** The whole page: header and the view for the current address. */
+/** The whole page: header, the view for the current address, and footer. */
 export function App() {
   const path = usePath();
   return (
@@ -51,6 +56,7 @@ export function App() {
           <View path={path} />
         </Suspense>
       </main>
+      <Footer />
     </>
   );
 }

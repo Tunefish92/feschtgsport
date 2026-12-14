@@ -2,6 +2,29 @@ import { useCallback, useEffect, useState } from "react";
 import { request, type Url } from "../api/client";
 import type { Page } from "../api/types";
 
+const KEPT = 40;
+const answers = new Map<string, unknown>();
+
+/**
+ * Remembers an answer, so going back to a page shows it at once and at the old place; it is read
+ * again all the same. Nothing of the admin area is kept, and the oldest answer makes room.
+ */
+function keep(url: string, data: unknown): void {
+  if (url.startsWith("/api/admin")) {
+    return;
+  }
+  answers.delete(url);
+  answers.set(url, data);
+  if (answers.size > KEPT) {
+    answers.delete(answers.keys().next().value!);
+  }
+}
+
+/** Forgets every remembered answer. */
+export function forgetAnswers(): void {
+  answers.clear();
+}
+
 /** The answer of an address, with what the page needs to show while waiting or after an error. */
 interface Loaded<T> {
   data: T | null;
@@ -16,11 +39,11 @@ interface Loaded<T> {
  * until the new one is there, so lists don't flash. `refreshMs` repeats it while the page is visible.
  */
 export function useApi<T>(url: Url<T> | null, refreshMs = 0): Loaded<T> {
-  const [state, setState] = useState<{ key: string; data: T | null; error: unknown }>({
+  const [state, setState] = useState<{ key: string; data: T | null; error: unknown }>(() => ({
     key: "",
-    data: null,
+    data: url === null ? null : ((answers.get(url) as T | undefined) ?? null),
     error: null,
-  });
+  }));
   const [round, setRound] = useState(0);
   const key = url === null ? "" : `${round} ${url}`;
 
@@ -36,6 +59,7 @@ export function useApi<T>(url: Url<T> | null, refreshMs = 0): Loaded<T> {
       if (!document.hidden || !refreshMs) {
         try {
           const data = await request<T>(address, { signal: abort.signal });
+          keep(address, data);
           setState({ key, data, error: null });
         } catch (error) {
           if (!abort.signal.aborted) {
@@ -73,12 +97,12 @@ interface PagedList<T> extends Pick<Loaded<T>, "error" | "loading"> {
 export function usePaged<T>(url: string): PagedList<T> {
   const join = url.includes("?") ? "&" : "?";
   const first = useApi<Page<T>>(`${url}${join}limit=${PAGE}`);
-  const [rest, setRest] = useState<{ url: string; items: T[]; busy: boolean; error: unknown }>({
-    url: "",
-    items: [],
+  const [rest, setRest] = useState<{ url: string; items: T[]; busy: boolean; error: unknown }>(() => ({
+    url,
+    items: (answers.get(`${url} rest`) as T[] | undefined) ?? [],
     busy: false,
     error: null,
-  });
+  }));
   const own = rest.url === url ? rest : { url, items: [], busy: false, error: null };
   const items = first.data ? [...first.data.items, ...own.items] : [];
 
@@ -87,7 +111,9 @@ export function usePaged<T>(url: string): PagedList<T> {
     setRest({ ...own, busy: true, error: null });
     try {
       const next = await request<Page<T>>(`${url}${join}limit=${PAGE}&offset=${items.length}`);
-      setRest((now) => (now.url === url ? { ...now, items: [...own.items, ...next.items], busy: false } : now));
+      const all = [...own.items, ...next.items];
+      keep(`${url} rest`, all);
+      setRest((now) => (now.url === url ? { ...now, items: all, busy: false } : now));
     } catch (error) {
       setRest((now) => (now.url === url ? { ...now, busy: false, error } : now));
     }

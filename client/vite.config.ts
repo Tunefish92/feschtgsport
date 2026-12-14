@@ -2,8 +2,8 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
-// The Python backend: `python -m feschtgsport serve --port 8096`.
-const backend = process.env.FESCHTGSPORT_BACKEND ?? "http://127.0.0.1:8096";
+// The Python backend: `python -m feschtgsport serve --port 8097`.
+const backend = process.env.FESCHTGSPORT_BACKEND ?? "http://127.0.0.1:8097";
 
 /** Loads the fonts of the first paint together with the styles instead of after them. */
 function preloadFonts(names: string[]): Plugin {
@@ -26,7 +26,7 @@ function preloadFonts(names: string[]): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), preloadFonts(["barlow-condensed-latin-500", "barlow-condensed-latin-600", "figtree-latin-400"])],
+  plugins: [react(), preloadFonts(["chakra-petch-latin-700", "chakra-petch-latin-600", "inter-latin-400"])],
   server: { port: 5173, proxy: { "/api": backend } },
   build: {
     // Part of the Python package: FastAPI serves page and API on one port.

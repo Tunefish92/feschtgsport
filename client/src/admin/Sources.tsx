@@ -52,7 +52,7 @@ export function Sources({ settings, save, state, onState }: Props) {
             {data
               .filter((source) => source.kind === kind)
               .map((source) => (
-                <li key={source.name}>
+                <li key={source.name} className={logOf === source.name ? "source-open" : undefined}>
                   <label className="switch">
                     <input
                       type="checkbox"

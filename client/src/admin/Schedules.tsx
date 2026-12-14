@@ -143,15 +143,17 @@ export function Schedules({
         Fällt ein Lauf in eine Zeit, in der noch gesammelt wird, startet er danach. Die Uhrzeiten gelten in der Zeitzone
         des Servers.
       </p>
-      {kinds.map((kind) => (
-        <ScheduleEditor
-          key={kind}
-          kind={kind}
-          value={draft[kind]}
-          next={changed ? undefined : state?.nextRuns.find((entry) => entry.kind === kind)?.at}
-          onChange={(schedule) => setDraft({ ...draft, [kind]: schedule })}
-        />
-      ))}
+      <div className="admin-grid">
+        {kinds.map((kind) => (
+          <ScheduleEditor
+            key={kind}
+            kind={kind}
+            value={draft[kind]}
+            next={changed ? undefined : state?.nextRuns.find((entry) => entry.kind === kind)?.at}
+            onChange={(schedule) => setDraft({ ...draft, [kind]: schedule })}
+          />
+        ))}
+      </div>
       <SaveBar changed={changed} busy={busy} saved={saved} problem={blocked} error={error} />
     </form>
   );

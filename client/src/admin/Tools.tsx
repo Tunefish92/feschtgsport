@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { api, errorText, urls } from "../api/client";
 import type { JobState, Product, TryResult } from "../api/types";
-import { PriceRow } from "../components/PriceRow";
-import { count, fileSize, fullName } from "../lib/format";
+import { ProductCard } from "../components/PriceCard";
+import { count, fileSize } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import { useAction } from "./useAction";
 
@@ -21,7 +21,7 @@ function TrySource({ names }: { names: string[] }) {
   }
 
   return (
-    <form className="panel" onSubmit={submit}>
+    <form className="panel admin-wide" onSubmit={submit}>
       <h2>Quelle ausprobieren</h2>
       <p className="muted">Holt drei Einträge und zeigt sie an. Gespeichert wird nichts.</p>
       <div className="inline">
@@ -73,7 +73,7 @@ function LiveSearch({ names }: { names: string[] }) {
   }
 
   return (
-    <form className="panel" onSubmit={submit}>
+    <form className="panel admin-wide" onSubmit={submit}>
       <h2>Direkt im Shop suchen</h2>
       <div className="inline">
         <label className="field">
@@ -103,18 +103,9 @@ function LiveSearch({ names }: { names: string[] }) {
         {found?.length === 0 && <p>Nichts gefunden.</p>}
       </div>
       {found && found.length > 0 && (
-        <ol className="rows">
+        <ol className="cards">
           {found.map((product) => (
-            <PriceRow
-              key={product.id}
-              image={product.image}
-              title={fullName(product.brand, product.name)}
-              details={[product.chainName, product.sizeText]}
-              price={product.price}
-              regularPrice={product.regularPrice}
-              unitPrice={product.unitPrice}
-              unit={product.unit}
-            />
+            <ProductCard key={product.id} product={product} external />
           ))}
         </ol>
       )}
@@ -172,16 +163,16 @@ function DatabaseInfo() {
   return (
     <section className="panel">
       <h2>Datenbank</h2>
-      <dl className="facts">
-        <div>
+      <dl className="stats">
+        <div className="stat">
           <dt>Größe</dt>
           <dd>{fileSize(data.bytes)}</dd>
         </div>
-        <div>
+        <div className="stat">
           <dt>Artikel</dt>
           <dd>{count(data.products)}</dd>
         </div>
-        <div>
+        <div className="stat">
           <dt>Gespeicherte Preise</dt>
           <dd>{count(data.prices)}</dd>
         </div>
@@ -199,7 +190,7 @@ export function Tools({ state, onState }: { state: JobState | null; onState: (st
   const names = (data ?? []).map((source) => source.name);
   const shops = (data ?? []).filter((source) => source.kind === "catalog").map((source) => source.name);
   return (
-    <>
+    <div className="admin-grid">
       <TrySource names={names} />
       <LiveSearch names={shops} />
       <ImportHistory state={state} onState={onState} />
@@ -214,6 +205,6 @@ export function Tools({ state, onState }: { state: JobState | null; onState: (st
           API-Beschreibung öffnen
         </a>
       </section>
-    </>
+    </div>
   );
 }

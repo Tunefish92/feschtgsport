@@ -53,6 +53,7 @@ export interface Offer {
   conditions: string | null;
   requiresLoyalty: boolean;
   productId: string | null;
+  hasProduct: boolean;
   url: string | null;
   image: string | null;
 }
@@ -117,6 +118,31 @@ export interface Status {
   products: number;
   offers: number;
   leaflets: number;
+}
+
+/** What is stored of one chain. */
+export interface ChainOverview {
+  chain: string;
+  name: string;
+  products: number;
+  offers: number;
+  leaflets: number;
+}
+
+/** An article that got cheaper or dearer. */
+export interface PriceChange extends Product {
+  oldPrice: number;
+  changed: string;
+}
+
+/** What the start page shows besides the leaflets. */
+export interface Dashboard {
+  chains: ChainOverview[];
+  deals: Offer[];
+  ending: Offer[];
+  cheaper: PriceChange[];
+  drops: number;
+  rises: number;
 }
 
 /** Whether the admin page can be used. */

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, errorText } from "../api/client";
 import type { Session } from "../api/types";
+import { Eyebrow } from "../components/PageHead";
 import { useAction } from "./useAction";
 
 /** Asks for the admin password, or explains how to set one. */
@@ -11,7 +12,8 @@ export function Login({ session, onSession }: { session: Session; onSession: (se
   if (!session.enabled) {
     return (
       <section className="panel login">
-        <h1>Verwaltung</h1>
+        <Eyebrow icon="settings">Verwaltung</Eyebrow>
+        <h1>Noch kein Passwort</h1>
         <p>
           Die Verwaltung ist ausgeschaltet, weil kein Passwort gesetzt ist. Dafür beim Start die Umgebungsvariable{" "}
           <code>FESCHTGSPORT_ADMIN_PASSWORD</code> setzen (bei Docker in der Datei <code>admin.env</code>) und
@@ -30,7 +32,8 @@ export function Login({ session, onSession }: { session: Session; onSession: (se
 
   return (
     <form className="panel login" onSubmit={submit}>
-      <h1>Verwaltung</h1>
+      <Eyebrow icon="settings">Verwaltung</Eyebrow>
+      <h1>Anmelden</h1>
       <label className="field">
         <span>Passwort</span>
         <input

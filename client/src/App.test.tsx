@@ -82,10 +82,66 @@ function open(address: string) {
   return render(<App />);
 }
 
-test("the start page lists leaflets and filters by chain", async () => {
+test("the start page shows offers, price changes and chains", async () => {
+  const deal = {
+    ...milk,
+    source: "x",
+    title: "Filterkaffee",
+    description: null,
+    brand: null,
+    price: 3,
+    regularPrice: 6,
+    validFrom: null,
+    validTo: "2099-12-16",
+    conditions: null,
+    requiresLoyalty: false,
+    productId: "00/1",
+    hasProduct: true,
+  };
+  fakeServer({
+    "GET /api/status": status,
+    "GET /api/leaflets": { today: "2026-12-14", leaflets: [leaflet] },
+    "GET /api/dashboard": {
+      chains: [{ chain: "billa", name: "BILLA", products: 3, offers: 2, leaflets: 0 }],
+      deals: [deal],
+      ending: [],
+      cheaper: [{ ...milk, oldPrice: 2.78, changed: "2026-12-14" }],
+      drops: 12,
+      rises: 4,
+    },
+  });
+  open("/");
+  expect(await screen.findByText("Filterkaffee")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Preisverlauf" }).getAttribute("href")).toBe("/preise/billa/00%2F1");
+  expect(screen.getByText(/sind 12 Preise gesunken und 4 gestiegen/)).toBeTruthy();
+  expect(screen.getByText("Flugblatt KW 51")).toBeTruthy();
+  fireEvent.click(screen.getByRole("link", { name: "BILLA" }));
+  expect(location.pathname + location.search).toBe("/aktionen?kette=billa");
+});
+
+test("the search on the start page leads to the prices", async () => {
+  const calls = fakeServer({ "GET /api/products": { total: 0, chains: [], items: [] } });
+  open("/");
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Käse" } });
+  fireEvent.click(screen.getByRole("button", { name: "Suchen" }));
+  expect(await screen.findByText(/Kein Artikel für „Käse“/)).toBeTruthy();
+  expect(calls.some((call) => call.url.startsWith("/api/products?q=K%C3%A4se"))).toBe(true);
+});
+
+test("without any data the start page says where to begin", async () => {
+  fakeServer({
+    "GET /api/status": status,
+    "GET /api/leaflets": { today: "2026-12-14", leaflets: [] },
+    "GET /api/dashboard": { chains: [], deals: [], ending: [], cheaper: [], drops: 0, rises: 0 },
+  });
+  open("/");
+  expect(await screen.findByText(/noch nichts gesammelt/)).toBeTruthy();
+});
+
+test("the leaflets can be filtered by chain", async () => {
   const billa = { ...leaflet, source: "billa-flugblatt", chain: "billa", chainName: "BILLA", title: "BILLA-Blatt" };
   fakeServer({ "GET /api/leaflets": { today: "2026-12-14", leaflets: [leaflet, billa] } });
-  open("/");
+  open("/flugblaetter");
   expect(await screen.findByText("BILLA-Blatt")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^SPAR/ }));
   expect(screen.queryByText("BILLA-Blatt")).toBeNull();
@@ -97,7 +153,7 @@ test("an unreachable server is explained, with a way to try again", async () => 
   fakeServer({
     "GET /api/leaflets": () => (up ? { today: "2026-12-14", leaflets: [leaflet] } : new Refusal(500, "x")),
   });
-  open("/");
+  open("/flugblaetter");
   const again = await screen.findByRole("button", { name: "Noch einmal versuchen" });
   up = true;
   fireEvent.click(again);
@@ -116,10 +172,14 @@ test("a price search leads to the article with its history", async () => {
   });
   open("/preise");
   fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "milch" } });
+  await waitFor(() => expect(calls.some((call) => call.url.startsWith("/api/products?q=milch"))).toBe(true));
   fireEvent.click(await screen.findByRole("link", { name: "Clever Vollmilch" }));
   expect(await screen.findByRole("heading", { name: "Clever Vollmilch" })).toBeTruthy();
   expect(screen.getByText("Alle Preisänderungen (2)")).toBeTruthy();
-  expect(calls.some((call) => call.url.startsWith("/api/products?q=milch"))).toBe(true);
+
+  // the list is there again at once, before the server has answered
+  fireEvent.click(screen.getByRole("link", { name: "Zur Suche" }));
+  expect(screen.getByRole("link", { name: "Clever Vollmilch" })).toBeTruthy();
 });
 
 test("a long list is read in parts", async () => {

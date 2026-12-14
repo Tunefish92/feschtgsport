@@ -1,8 +1,9 @@
 /* The reader is dark in both themes, so the pages stand out. */
 .reader {
-  --reader: #1b262c;
-  --reader-line: rgb(230 236 234 / 0.28);
-  --reader-muted: #a9b8bd;
+  --reader: #060a13;
+  --reader-line: rgb(140 180 255 / 0.28);
+  --reader-muted: #9fb2cd;
+  --reader-accent: #56d6ff;
 
   width: 100vw;
   height: 100dvh;
@@ -11,8 +12,10 @@
   margin: 0;
   padding: 0;
   border: 0;
-  background: var(--reader);
-  color: #e6ecea;
+  background:
+    radial-gradient(60% 46% at 10% 0%, rgb(86 214 255 / 0.13), transparent 70%),
+    radial-gradient(50% 46% at 92% 0%, rgb(140 125 255 / 0.13), transparent 70%), var(--reader);
+  color: #eaf3ff;
 }
 
 .reader[open] {
@@ -103,13 +106,13 @@
   max-width: 44ch;
   padding: 20px;
   text-align: center;
-  color: #c7d3d6;
+  color: #cfdcf0;
 }
 
 .stage-note a {
   display: block;
   padding: 12px;
-  color: #ffd23f;
+  color: var(--reader-accent);
 }
 
 .book {
@@ -119,7 +122,7 @@
 .book .page {
   overflow: hidden;
   background: #fff;
-  color: #55646a;
+  color: #43587a;
   text-align: center;
 }
 
@@ -159,7 +162,7 @@
 
 .reader-counter {
   min-width: 12ch;
-  font: 500 1.15rem var(--display);
+  font: 600 1rem var(--font-mono);
   text-align: center;
 }
 
@@ -169,9 +172,9 @@
   width: 48px;
   height: 48px;
   border: 0;
-  border-radius: 50%;
-  background: #ffd23f;
-  color: #1f2a2e;
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, #56d6ff, #5de4df);
+  color: #03121d;
   cursor: pointer;
 }
 
@@ -185,7 +188,7 @@
   overflow: auto;
   padding: 8px 18px;
   border-left: 1px solid var(--reader-line);
-  background: #22313a;
+  background: #0d1526;
 }
 
 .printed ol {
@@ -199,12 +202,12 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid rgb(230 236 234 / 0.1);
+  border-bottom: 1px solid rgb(140 180 255 / 0.14);
 }
 
 .printed strong {
-  font: 700 1.25rem/1 var(--display);
-  color: #ffd23f;
+  font: 700 1.25rem/1 var(--font-display);
+  color: #ffc247;
   white-space: nowrap;
 }
 

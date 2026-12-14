@@ -3,6 +3,7 @@ import { api, ApiError, urls } from "../api/client";
 import type { JobState, Settings } from "../api/types";
 import { Link } from "../components/Link";
 import { ErrorNote } from "../components/Message";
+import { PageHead } from "../components/PageHead";
 import { useApi } from "../lib/useApi";
 import { useTitle } from "../lib/useTitle";
 import { Login } from "./Login";
@@ -47,7 +48,15 @@ function SignedIn({ tab, onLogout }: { tab: string; onLogout: () => void }) {
   return (
     <>
       <div className="admin-head">
-        <h1>Verwaltung</h1>
+        <PageHead
+          icon="settings"
+          label="Verwaltung"
+          title={
+            <>
+              Alles <span className="accent-text">im Griff</span>
+            </>
+          }
+        />
         <button type="button" className="button" onClick={onLogout}>
           Abmelden
         </button>
@@ -56,6 +65,7 @@ function SignedIn({ tab, onLogout }: { tab: string; onLogout: () => void }) {
         {TABS.map((entry) => (
           <Link
             key={entry.id}
+            className="chip"
             href={entry.id ? `/verwaltung/${entry.id}` : "/verwaltung"}
             aria-current={tab === entry.id ? "page" : undefined}
           >
@@ -64,7 +74,8 @@ function SignedIn({ tab, onLogout }: { tab: string; onLogout: () => void }) {
         ))}
       </nav>
       {error ? <ErrorNote error={error} retry={expired ? onLogout : undefined} /> : null}
-      {tab === "" && <Overview state={job.data} onState={onState} />}
+      {!current && !error && tab !== "protokoll" && tab !== "werkzeuge" && <div className="loading" aria-busy="true" />}
+      {tab === "" && current && job.data && <Overview state={job.data} onState={onState} />}
       {tab === "zeitplan" && current && <Schedules settings={current} save={save} state={job.data} />}
       {tab === "quellen" && current && <Sources settings={current} save={save} state={job.data} onState={onState} />}
       {tab === "einstellungen" && current && <Preferences settings={current} save={save} />}

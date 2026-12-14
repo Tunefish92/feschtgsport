@@ -1,4 +1,5 @@
 import type { ChainCount } from "../api/types";
+import { chainStyle } from "../lib/chains";
 import { count } from "../lib/format";
 
 interface Props {
@@ -24,6 +25,7 @@ export function ChainFilter({ chains, value, onChange }: Props) {
           aria-pressed={value === entry.chain}
           onClick={() => onChange(entry.chain)}
         >
+          {entry.chain && <span className="chain-dot" style={chainStyle(entry.chain)} />}
           {entry.name} <span className="chip-count">{count(entry.count)}</span>
         </button>
       ))}

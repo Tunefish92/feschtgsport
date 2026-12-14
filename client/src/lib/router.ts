@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 const CHANGED = "feschtgsport:navigate";
 
@@ -19,6 +20,37 @@ export function navigate(to: string, { replace = false } = {}): void {
   }
   history[replace ? "replaceState" : "pushState"](null, "", to);
   window.dispatchEvent(new Event(CHANGED));
+}
+
+/** The first part of an address: which view it belongs to. The reader lies over the list of leaflets. */
+function view(address: string): string {
+  const first = address.split(/[/?#]/)[1] ?? "";
+  return first === "flugblatt" ? "flugblaetter" : first;
+}
+
+/**
+ * Follows a link: another page starts at its top, and another view fades in where the browser
+ * can do that. Opening a leaflet leaves the list below it alone.
+ */
+export function follow(to: string): void {
+  const [from, target] = [location.pathname, to.split(/[?#]/)[0]];
+  if (view(from) === view(target)) {
+    navigate(to);
+    if (from !== target && view(target) !== "flugblaetter") {
+      window.scrollTo(0, 0);
+    }
+    return;
+  }
+  /** The change itself, drawn at once so the fade has something to fade to. */
+  const change = () => {
+    flushSync(() => navigate(to));
+    window.scrollTo(0, 0);
+  };
+  if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.startViewTransition(change);
+  } else {
+    change();
+  }
 }
 
 /** The parts of the current path, decoded: "/preise/billa/1" gives ["preise", "billa", "1"]. */

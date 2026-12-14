@@ -55,8 +55,8 @@ export function Overview({ state, onState }: Props) {
   const start = (kind?: Kind) => void run(async () => onState(await api.collect(kind ? { kind } : {})));
 
   return (
-    <>
-      <section className="panel">
+    <div className="admin-grid admin-two">
+      <section className="panel admin-wide">
         <h2>Jetzt aktualisieren</h2>
         <p className="muted">
           Fragt alle eingeschalteten Quellen. Die Artikel dauern am längsten: SPAR allein etwa eine Viertelstunde.
@@ -89,7 +89,7 @@ export function Overview({ state, onState }: Props) {
       </section>
 
       {state?.job && (
-        <section className="panel">
+        <section className="panel admin-wide">
           <JobView job={state.job} />
         </section>
       )}
@@ -97,9 +97,9 @@ export function Overview({ state, onState }: Props) {
       <section className="panel">
         <h2>Nächste Läufe</h2>
         {state && state.nextRuns.length === 0 && <p>Kein Zeitplan ist eingeschaltet.</p>}
-        <dl className="facts">
+        <dl className="stats">
           {state?.nextRuns.map((next) => (
-            <div key={next.kind}>
+            <div className="stat" key={next.kind}>
               <dt>{KIND_NAMES[next.kind]}</dt>
               <dd>{moment(next.at)}</dd>
             </div>
@@ -107,29 +107,27 @@ export function Overview({ state, onState }: Props) {
         </dl>
       </section>
 
-      {status && (
-        <section className="panel">
-          <h2>Gespeichert</h2>
-          <dl className="facts">
-            <div>
-              <dt>Artikel</dt>
-              <dd>{count(status.products)}</dd>
-            </div>
-            <div>
-              <dt>Aktionen</dt>
-              <dd>{count(status.offers)}</dd>
-            </div>
-            <div>
-              <dt>Flugblätter</dt>
-              <dd>{count(status.leaflets)}</dd>
-            </div>
-            <div>
-              <dt>Zuletzt aktualisiert</dt>
-              <dd>{status.lastCollected ? moment(status.lastCollected) : "noch nie"}</dd>
-            </div>
-          </dl>
-        </section>
-      )}
-    </>
+      <section className="panel">
+        <h2>Gespeichert</h2>
+        <dl className="stats">
+          <div className="stat">
+            <dt>Artikel</dt>
+            <dd>{status ? count(status.products) : "…"}</dd>
+          </div>
+          <div className="stat">
+            <dt>Aktionen</dt>
+            <dd>{status ? count(status.offers) : "…"}</dd>
+          </div>
+          <div className="stat">
+            <dt>Flugblätter</dt>
+            <dd>{status ? count(status.leaflets) : "…"}</dd>
+          </div>
+          <div className="stat">
+            <dt>Zuletzt aktualisiert</dt>
+            <dd>{!status ? "…" : status.lastCollected ? moment(status.lastCollected) : "noch nie"}</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
   );
 }
