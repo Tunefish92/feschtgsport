@@ -99,40 +99,84 @@
   cursor: pointer;
 }
 
-.elsewhere {
+/* the article at every chain, cheapest first */
+.compare-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
-  gap: 12px;
+  gap: 8px;
   margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.elsewhere a {
-  display: flex;
-  flex-wrap: wrap;
+.compare-list a,
+.compare-list li > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
+  gap: 4px 14px;
   min-height: 64px;
-  padding: 12px 16px;
+  padding: 10px 16px;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
   text-decoration: none;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
-.elsewhere a:hover {
+.compare-list .chain {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.compare-list a:hover {
   border-color: var(--accent);
   box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
-.elsewhere strong {
+.compare-self > div {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.compare-name {
+  display: grid;
+  min-width: 0;
+}
+
+.compare-name > span {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-name small,
+.compare-price small {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.compare-price {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.compare-price strong {
   font: 700 1.3rem/1.2 var(--font-display);
 }
 
-.elsewhere small {
-  flex-basis: 100%;
-  color: var(--gold);
+@media (max-width: 520px) {
+  .compare-list a,
+  .compare-list li > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px 12px;
+  }
+
+  .compare-list .chain {
+    grid-column: 1 / -1;
+  }
 }
 
 /* the chart */
@@ -217,4 +261,152 @@
   .product-head .product-price {
     margin-top: 14px;
   }
+}
+
+/* articles or basket */
+.prices-tabs {
+  margin-bottom: 20px;
+}
+
+.prices-tabs .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* the basket: chains ranked, then every line with its cheapest offers */
+.basket-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.basket-totals li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-left: 5px solid var(--chain, var(--control));
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.basket-totals .chain {
+  justify-self: start;
+}
+
+.basket-place {
+  grid-row: span 2;
+  min-width: 2ch;
+  color: var(--text-faint);
+  font: 700 1.6rem/1 var(--font-display);
+  text-align: center;
+}
+
+.basket-totals li:first-child .basket-place:not(:empty) {
+  color: var(--gold);
+}
+
+.basket-sum {
+  display: grid;
+}
+
+.basket-sum strong {
+  font: 700 1.45rem/1.2 var(--font-display);
+}
+
+.basket-sum small {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.basket-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 18px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.basket-lines > .panel.basket-line {
+  margin: 0;
+}
+
+.basket-line h3 {
+  font-size: var(--fs-lg);
+}
+
+.basket-line h3 small {
+  margin-left: 6px;
+  color: var(--text-dim);
+  font: 600 var(--fs-sm) / 1 var(--font-mono);
+}
+
+.basket-prices {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.basket-prices a {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  text-decoration: none;
+}
+
+.basket-prices a:hover {
+  border-color: var(--accent);
+}
+
+.basket-prices .chain {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.basket-article {
+  display: grid;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+}
+
+.basket-article > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.basket-article small {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.basket-cost {
+  display: grid;
+  justify-items: end;
+  font: 700 1.05rem/1.2 var(--font-display);
+}
+
+.basket-cost s {
+  color: var(--text-faint);
+  font: 400 var(--fs-xs) / 1.2 var(--font-body);
+}
+
+.basket-best {
+  color: var(--good);
 }

@@ -3,6 +3,7 @@ import { headline } from "../admin/headline";
 import { fit, pageLabel } from "../leaflets/layout";
 import { priceTicks, steps, timeTicks } from "../prices/chart";
 import { discount, duration, euro, fullName, shortDate, validity } from "./format";
+import { atHome } from "./network";
 import { followOldLink, route } from "./router";
 import { describe as describeSchedule, problem } from "./schedule";
 
@@ -100,4 +101,13 @@ test("the job's headline counts finished sources", () => {
   };
   expect(headline(job)).toBe("Sammlung läuft: 1 von 2 Quellen fertig");
   expect(headline({ ...job, running: false, error: "cancelled" })).toBe("Sammlung abgebrochen");
+});
+
+test("atHome knows the addresses of a home network", () => {
+  for (const host of ["10.0.0.10", "192.168.1.5", "localhost", "tower", "nas.local", "fritz.box", "[::1]"]) {
+    expect(atHome(host), host).toBe(true);
+  }
+  for (const host of ["feschtgsport.tunefishservers.net", "8.8.8.8", "172.32.0.1", "example.org"]) {
+    expect(atHome(host), host).toBe(false);
+  }
 });

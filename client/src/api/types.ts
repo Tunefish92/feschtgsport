@@ -103,11 +103,61 @@ export interface PricePoint {
   onPromotion: boolean;
 }
 
+/** An article of another chain next to the one shown. */
+export interface ComparedProduct extends Product {
+  /** same: the same article (barcode, or brand, name and size); similar: a comparable one of that size */
+  match: "same" | "similar";
+}
+
 /** An article with its price history. */
 export interface ProductDetail {
   product: Product;
   history: PricePoint[];
+  /** The same barcode at other chains */
   elsewhere: Product[];
+  /** The best fitting article of every other chain, cheapest first */
+  compare: ComparedProduct[];
+}
+
+/** What one chain asks for one basket line. */
+export interface BasketPrice {
+  chain: string;
+  product: Product;
+  /** Today's price for the line's quantity */
+  cost: number;
+  /** The same without a promotion */
+  regularCost: number;
+}
+
+/** One everyday article and its cheapest offer at every chain. */
+export interface BasketLine {
+  label: string;
+  sizeText: string;
+  /** Cheapest first */
+  prices: BasketPrice[];
+}
+
+/** The whole basket at one chain. */
+export interface BasketTotal {
+  chain: string;
+  name: string;
+  /** Lines this chain sells */
+  found: number;
+  /** Sum of today's costs of the lines found */
+  total: number;
+  /** Sum of the costs without promotions */
+  regularTotal: number;
+  /** Today's cost of the lines every listed chain sells */
+  sharedTotal: number | null;
+}
+
+/** Everyday goods compared across chains. */
+export interface Basket {
+  lines: BasketLine[];
+  /** Most lines first, then the cheapest */
+  chains: BasketTotal[];
+  /** Lines that every chain in `chains` sells */
+  shared: number;
 }
 
 /** What the page shows about the data as a whole. */

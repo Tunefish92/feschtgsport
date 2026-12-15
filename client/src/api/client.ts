@@ -1,4 +1,5 @@
 import type {
+  Basket,
   CollectRequest,
   Dashboard,
   Database,
@@ -115,6 +116,7 @@ export const urls = {
   leaflet: (source: string, id: string) => path("leaflets", source, id) as Url<LeafletDetail>,
   leafletOffers: (source: string, id: string) => `${path("leaflets", source, id)}/offers` as Url<Offer[]>,
   product: (chain: string, id: string) => path("products", chain, id) as Url<ProductDetail>,
+  basket: "/api/basket" as Url<Basket>,
   session: "/api/admin/session" as Url<Session>,
   sources: "/api/admin/sources" as Url<SourceInfo[]>,
   runs: (source: string) => `/api/admin/runs${query({ source, limit: 100 })}` as Url<Run[]>,

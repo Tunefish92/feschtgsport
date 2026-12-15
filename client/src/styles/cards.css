@@ -14,8 +14,8 @@
   color: var(--text-dim);
 }
 
-.sort select {
-  color: var(--text);
+.sort .select {
+  min-width: 200px;
 }
 
 /* articles and offers */
@@ -324,7 +324,7 @@
     flex: 1 1 100%;
   }
 
-  .sort select {
+  .sort .select {
     flex: 1;
     min-width: 0;
   }

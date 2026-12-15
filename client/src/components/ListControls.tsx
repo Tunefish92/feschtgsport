@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
+import { Select } from "./Select";
 
 interface Props {
   query: string;
@@ -30,13 +31,13 @@ export function ListControls({ query, onQuery, placeholder, sort, sorts, onSort,
       </label>
       <label className="sort">
         <span>Sortieren</span>
-        <select value={sort} onChange={(event) => onSort(event.target.value)}>
+        <Select value={sort} onChange={onSort}>
           {Object.entries(sorts).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {children}
     </form>

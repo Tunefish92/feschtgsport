@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ApiError, urls } from "../api/client";
-import type { PricePoint } from "../api/types";
+import type { ComparedProduct, PricePoint, Product } from "../api/types";
 import { ChainBadge } from "../components/ChainBadge";
 import { Icon } from "../components/Icon";
 import { Link } from "../components/Link";
@@ -72,6 +72,73 @@ function HistoryTable({ history }: { history: PricePoint[] }) {
   );
 }
 
+/** "+ € 0,20" or "− € 0,15": how much more or less than the article shown. */
+function difference(other: number | null, own: number | null): string {
+  if (other === null || own === null || Math.abs(other - own) < 0.005) {
+    return "gleich teuer";
+  }
+  return `${other > own ? "+" : "−"} ${euro(Math.abs(other - own))}`;
+}
+
+/** The article at every chain that has it or a comparable one, the cheapest first; this one is marked. */
+function Comparison({ product, others }: { product: Product; others: ComparedProduct[] }) {
+  const rows = [{ ...product, match: "self" as const }, ...others].sort(
+    (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity) || (a.match === "self" ? -1 : 1),
+  );
+  return (
+    <section className="panel">
+      <h2>Bei allen Ketten</h2>
+      {others.length === 0 ? (
+        <p className="muted">
+          Bei den anderen Ketten ist derzeit kein gleicher oder vergleichbarer Artikel in dieser Größe gespeichert.
+        </p>
+      ) : (
+        <>
+          <p className="muted">
+            Derselbe Artikel und vergleichbare in derselben Größe, der günstigste zuerst. Ein Klick zeigt den
+            Preisverlauf.
+          </p>
+          <ol className="compare-list">
+            {rows.map((row) => {
+              const self = row.match === "self";
+              const content = (
+                <>
+                  <ChainBadge chain={row.chain} name={row.chainName} />
+                  <span className="compare-name">
+                    <span>{fullName(row.brand, row.name)}</span>
+                    <small>
+                      {[
+                        row.sizeText,
+                        self ? "dieser Artikel" : row.match === "same" ? "gleicher Artikel" : "vergleichbar",
+                        row.onPromotion ? "in Aktion" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </span>
+                  <span className="compare-price">
+                    <strong>{euro(row.price)}</strong>
+                    <small>{self ? unitPrice(row.unitPrice, row.unit) : difference(row.price, product.price)}</small>
+                  </span>
+                </>
+              );
+              return (
+                <li key={`${row.chain}/${row.id}`} className={self ? "compare-self" : undefined}>
+                  {self ? (
+                    <div aria-current="true">{content}</div>
+                  ) : (
+                    <Link href={route("preise", row.chain, row.id)}>{content}</Link>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+    </section>
+  );
+}
+
 /** One article: today's price, how it changed, and what it costs elsewhere. */
 export function ProductPage({ chain, id }: { chain: string; id: string }) {
   const { data, error, loading, reload } = useApi(urls.product(chain, id));
@@ -99,7 +166,7 @@ export function ProductPage({ chain, id }: { chain: string; id: string }) {
     );
   }
 
-  const { product, history, elsewhere } = data;
+  const { product, history, compare } = data;
   const cheaper = discount(product.price, product.regularPrice);
   return (
     <article className="product">
@@ -142,6 +209,8 @@ export function ProductPage({ chain, id }: { chain: string; id: string }) {
         </div>
       </section>
 
+      <Comparison product={product} others={compare} />
+
       <section className="panel">
         <h2>Preisverlauf</h2>
         {history.length > 1 ? (
@@ -155,23 +224,6 @@ export function ProductPage({ chain, id }: { chain: string; id: string }) {
         {history.length > 1 && <HistoryTable history={history} />}
         <p className="muted">Zuletzt gesehen am {longDate(product.lastSeen)}.</p>
       </section>
-
-      {elsewhere.length > 0 && (
-        <section className="panel">
-          <h2>Derselbe Artikel anderswo</h2>
-          <ul className="elsewhere">
-            {elsewhere.map((other) => (
-              <li key={`${other.chain}/${other.id}`}>
-                <Link href={route("preise", other.chain, other.id)}>
-                  <ChainBadge chain={other.chain} name={other.chainName} />
-                  <strong>{euro(other.price)}</strong>
-                  {other.onPromotion && <small>in Aktion</small>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </article>
   );
 }

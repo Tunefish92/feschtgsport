@@ -6,12 +6,17 @@ import { ListControls } from "../components/ListControls";
 import { ErrorNote, Note } from "../components/Message";
 import { MoreButton } from "../components/MoreButton";
 import { PageHead } from "../components/PageHead";
+import { Select } from "../components/Select";
 import { ProductCard } from "../components/PriceCard";
 import { CardSkeletons } from "../components/Skeleton";
 import { useQuery } from "../lib/router";
 import { usePaged } from "../lib/useApi";
 import { useDebounced } from "../lib/useDebounced";
 import { useTitle } from "../lib/useTitle";
+import { PricesTabs } from "./PricesTabs";
+
+// which prices to list: all, only promotions, or only articles at their normal price (the assortment)
+const KINDS = { "": "Alle Preise", aktion: "Nur Aktionen", normal: "Nur Normalpreise" };
 
 const SORTS = {
   relevance: "Passendste zuerst",
@@ -28,6 +33,7 @@ export function PricesPage() {
   const [chain, setChain] = useQuery("kette");
   const [chosen, setSort] = useQuery("sort");
   const [old, setOld] = useQuery("alt");
+  const [kind, setKind] = useQuery("preisart");
   const [text, setText] = useState(saved);
   const settled = useDebounced(text.trim());
   useEffect(() => save(settled), [settled, save]);
@@ -35,7 +41,8 @@ export function PricesPage() {
   // without a search word there is nothing to match, so the best discounts come first
   const standard = settled ? "relevance" : "discount";
   const sort = chosen || standard;
-  const list = usePaged<Product>(`/api/products${query({ q: settled, chain, sort, old: old === "1" })}`);
+  const promotion = kind === "aktion" ? "true" : kind === "normal" ? "false" : null;
+  const list = usePaged<Product>(`/api/products${query({ q: settled, chain, sort, old: old === "1", promotion })}`);
   return (
     <>
       <PageHead
@@ -47,8 +54,10 @@ export function PricesPage() {
           </>
         }
       >
-        Ein Suchwort zeigt die Preise aller Ketten nebeneinander. Jeder Artikel hat seinen Preisverlauf.
+        Ein Suchwort zeigt die Preise aller Ketten nebeneinander, eine Kette ohne Suchwort ihr ganzes Sortiment. Jeder
+        Artikel hat seinen Preisverlauf und den Vergleich mit den anderen Ketten.
       </PageHead>
+      <PricesTabs active="artikel" />
       <ListControls
         query={text}
         onQuery={setText}
@@ -57,6 +66,13 @@ export function PricesPage() {
         sorts={SORTS}
         onSort={(value) => setSort(value === standard ? "" : value)}
       >
+        <Select label="Preisart" value={kind in KINDS ? kind : ""} onChange={setKind}>
+          {Object.entries(KINDS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </Select>
         <label className="check">
           <input type="checkbox" checked={old === "1"} onChange={(event) => setOld(event.target.checked ? "1" : "")} />
           auch nicht mehr gelistete

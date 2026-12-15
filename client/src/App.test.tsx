@@ -168,7 +168,12 @@ test("a price search leads to the article with its history", async () => {
   const calls = fakeServer({
     "GET /api/status": status,
     "GET /api/products": { total: 1, chains: [{ chain: "billa", name: "BILLA", count: 1 }], items: [milk] },
-    "GET /api/products/billa/00%2F1": { product: milk, history: history_, elsewhere: [] },
+    "GET /api/products/billa/00%2F1": {
+      product: milk,
+      history: history_,
+      elsewhere: [],
+      compare: [{ ...milk, chain: "spar", chainName: "SPAR", id: "s1", name: "S-BUDGET Vollmilch", match: "similar" }],
+    },
   });
   open("/preise");
   fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "milch" } });
@@ -176,10 +181,39 @@ test("a price search leads to the article with its history", async () => {
   fireEvent.click(await screen.findByRole("link", { name: "Clever Vollmilch" }));
   expect(await screen.findByRole("heading", { name: "Clever Vollmilch" })).toBeTruthy();
   expect(screen.getByText("Alle Preisänderungen (2)")).toBeTruthy();
+  // the other chains, the article itself marked among them
+  const others = screen.getByRole("heading", { name: "Bei allen Ketten" }).parentElement!;
+  expect(within(others).getByRole("link", { name: /S-BUDGET Vollmilch.*vergleichbar/ })).toBeTruthy();
+  expect(within(others).getByText(/dieser Artikel/)).toBeTruthy();
 
   // the list is there again at once, before the server has answered
   fireEvent.click(screen.getByRole("link", { name: "Zur Suche" }));
   expect(screen.getByRole("link", { name: "Clever Vollmilch" })).toBeTruthy();
+});
+
+test("the basket ranks the chains on what they all sell", async () => {
+  const price = (chain: string, chainName: string, cost: number) => ({
+    chain,
+    product: { ...milk, chain, chainName, id: chain },
+    cost,
+    regularCost: cost,
+  });
+  fakeServer({
+    "GET /api/basket": {
+      lines: [
+        { label: "Vollmilch", sizeText: "1 l", prices: [price("hofer", "HOFER", 1.09), price("billa", "BILLA", 1.15)] },
+      ],
+      chains: [
+        { chain: "hofer", name: "HOFER", found: 1, total: 1.09, regularTotal: 1.09, sharedTotal: 1.09 },
+        { chain: "billa", name: "BILLA", found: 1, total: 1.15, regularTotal: 1.15, sharedTotal: 1.15 },
+      ],
+      shared: 1,
+    },
+  });
+  open("/warenkorb");
+  expect(await screen.findByRole("heading", { name: "Wer ist am günstigsten?" })).toBeTruthy();
+  expect(screen.getByText(/\+ € 0,06/)).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Vollmilch 1 l" })).toBeTruthy();
 });
 
 test("a long list is read in parts", async () => {

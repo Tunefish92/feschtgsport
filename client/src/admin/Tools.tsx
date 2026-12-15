@@ -2,7 +2,9 @@ import { useState, type FormEvent } from "react";
 import { api, errorText, urls } from "../api/client";
 import type { JobState, Product, TryResult } from "../api/types";
 import { ProductCard } from "../components/PriceCard";
+import { Select } from "../components/Select";
 import { count, fileSize } from "../lib/format";
+import { atHome } from "../lib/network";
 import { useApi } from "../lib/useApi";
 import { useAction } from "./useAction";
 
@@ -27,11 +29,11 @@ function TrySource({ names }: { names: string[] }) {
       <div className="inline">
         <label className="field">
           <span>Quelle</span>
-          <select value={source || names[0]} onChange={(event) => setSource(event.target.value)}>
+          <Select value={source || names[0]} onChange={setSource}>
             {names.map((name) => (
               <option key={name}>{name}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="check">
           <input type="checkbox" checked={raw} onChange={(event) => setRaw(event.target.checked)} />
@@ -78,11 +80,11 @@ function LiveSearch({ names }: { names: string[] }) {
       <div className="inline">
         <label className="field">
           <span>Shop</span>
-          <select value={source || names[0]} onChange={(event) => setSource(event.target.value)}>
+          <Select value={source || names[0]} onChange={setSource}>
             {names.map((name) => (
               <option key={name}>{name}</option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="field">
           <span>Suchwort</span>
@@ -199,11 +201,15 @@ export function Tools({ state, onState }: { state: JobState | null; onState: (st
         <h2>API</h2>
         <p className="muted">
           Alles auf diesen Seiten geht auch aus eigenen Programmen. Die Beschreibung zeigt jede Adresse und lässt sie
-          ausprobieren.
+          ausprobieren. Sie öffnet sich nur im Heimnetz, nicht über die öffentliche Adresse.
         </p>
-        <a className="button" href="/api/docs" target="_blank" rel="noreferrer">
-          API-Beschreibung öffnen
-        </a>
+        {atHome() ? (
+          <a className="button" href="/api/docs" target="_blank" rel="noreferrer">
+            API-Beschreibung öffnen
+          </a>
+        ) : (
+          <p className="muted">Von hier aus nicht erreichbar: im Heimnetz über die Adresse des Servers öffnen.</p>
+        )}
       </section>
     </div>
   );

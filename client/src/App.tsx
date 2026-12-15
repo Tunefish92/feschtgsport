@@ -12,6 +12,7 @@ import { PricesPage } from "./prices/PricesPage";
 // opened by few visitors or only after a click, so they load when needed
 const Reader = lazy(() => import("./leaflets/Reader").then((module) => ({ default: module.Reader })));
 const ProductPage = lazy(() => import("./prices/ProductPage").then((module) => ({ default: module.ProductPage })));
+const BasketPage = lazy(() => import("./prices/BasketPage").then((module) => ({ default: module.BasketPage })));
 const AdminPage = lazy(() => import("./admin/AdminPage").then((module) => ({ default: module.AdminPage })));
 
 /** The view that belongs to the address. */
@@ -34,6 +35,9 @@ function View({ path }: { path: string[] }) {
   }
   if (view === "preise") {
     return first && id ? <ProductPage key={`${first}/${id}`} chain={first} id={id} /> : <PricesPage />;
+  }
+  if (view === "warenkorb") {
+    return <BasketPage />;
   }
   if (view === "verwaltung") {
     return <AdminPage tab={first ?? ""} />;
