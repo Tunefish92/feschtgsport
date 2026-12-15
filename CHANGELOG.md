@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 – unreleased
+
+### Fixed
+
+* In Brave, Edge, Firefox, Opera and DuckDuckGo, "App" made a shortcut that the phone's app list doesn't show. These
+  browsers can't do more: only Chrome installs Feschtgsport as a real app. "App" says so again and opens the page in
+  Chrome with one tap; the shortcut is still one tap away.
+
 ## 0.2.2 – 2026-12-15
 
 ### Changed

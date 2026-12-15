@@ -69,9 +69,10 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
   user's decision). Android installs it as a real app only over https, so the
   public way in is a Cloudflare Tunnel (README "As an app on the phone"); over
   `http://` at home it is only a shortcut. `sw.js` and the manifest are served
-  with `no-cache`. "App" uses the browser's install dialog in every browser,
-  Brave and co. included (their full-screen home-screen app is fine here);
-  Beichtstuhl warns about those only because it needs the share menu.
+  with `no-cache`. "App" works as in Beichtstuhl: only Chrome (and Samsung
+  Internet on Samsung phones) makes a real app listed among the apps, so in
+  Brave, Edge, Firefox, Opera and DuckDuckGo it says they only make a shortcut
+  and offers "In Chrome öffnen" (`shortcutOnlyBrowser` in `lib/install.ts`).
 - Behind a tunnel every request comes from the tunnel's address: login lockouts
   go by `auth.visitor` (Cloudflare's `CF-Connecting-IP` when the peer is
   private, capped per peer), the cookie's `Secure` by `auth.came_by_https`.

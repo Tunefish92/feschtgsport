@@ -909,3 +909,19 @@ thead th {
   vertical-align: -4px;
   color: var(--accent);
 }
+
+/* Brave, Edge, Firefox and co. on Android: only a shortcut, so point to Chrome */
+.install-hint {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--gold);
+  border-radius: var(--r-sm);
+  background: var(--gold-soft);
+}
+
+.install-hint p {
+  margin: 0;
+}

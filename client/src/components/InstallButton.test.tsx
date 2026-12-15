@@ -13,6 +13,14 @@ function androidPhone(secure: boolean, brave = false) {
   }
 }
 
+/** A browser install dialog that the user accepts or dismisses (the install state outlives a test). */
+function installDialog(outcome: "accepted" | "dismissed" = "accepted") {
+  return Object.assign(new Event("beforeinstallprompt"), {
+    prompt: vi.fn(() => Promise.resolve()),
+    userChoice: Promise.resolve({ outcome }),
+  });
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -27,21 +35,36 @@ test("over plain http Android is told that only the https address installs the a
   expect(screen.queryByText(/„App installieren“/)).toBeNull();
 });
 
-test("over https a browser without install dialog gets the menu steps, Brave included", () => {
-  androidPhone(true, true);
+test("over https Chrome without its install dialog gets the menu steps", () => {
+  androidPhone(true);
   render(<InstallButton />);
   fireEvent.click(screen.getByRole("button", { name: /App/ }));
   expect(screen.getByText(/„App installieren“ oder „Zum Startbildschirm hinzufügen“/)).toBeTruthy();
-  expect(screen.queryByText(/nur eine Verknüpfung/)).toBeNull();
-  expect(screen.queryByText(/https/)).toBeNull();
+  expect(screen.queryByText(/In Chrome öffnen/)).toBeNull();
 });
 
-test("where the browser offers its install dialog, App opens it straight away, also in Brave", async () => {
+test("Brave is told it only makes a shortcut and offered Chrome, with the shortcut one tap away", async () => {
   androidPhone(true, true);
-  const event = Object.assign(new Event("beforeinstallprompt"), {
-    prompt: vi.fn(() => Promise.resolve()),
-    userChoice: Promise.resolve({ outcome: "accepted" as const }),
+  const event = installDialog("dismissed");
+  render(<InstallButton />);
+  act(() => {
+    window.dispatchEvent(event);
   });
+  fireEvent.click(screen.getByRole("button", { name: /App/ }));
+  expect(event.prompt).not.toHaveBeenCalled();
+  expect(screen.getByText(/Brave legt nur eine Verknüpfung/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: /In Chrome öffnen/ }).getAttribute("href")).toMatch(
+    /^intent:\/\/.*package=com\.android\.chrome/,
+  );
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Trotzdem als Verknüpfung" }));
+  });
+  expect(event.prompt).toHaveBeenCalledOnce();
+});
+
+test("Chrome's install dialog opens straight away", async () => {
+  androidPhone(true);
+  const event = installDialog();
   render(<InstallButton />);
   act(() => {
     window.dispatchEvent(event);

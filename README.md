@@ -79,9 +79,10 @@ no port is opened on your router.
 
 1. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels), add a public hostname to your tunnel, e.g.
    `feschtgsport.example.net` → `http://<server>:8097` (Docker Compose: the port you chose, 8080 by default).
-2. Open `https://feschtgsport.example.net` on the phone, tap "App" at the top, then "Installieren". Chrome and
-   Samsung Internet make a real app of it; Brave, Edge, Opera and Firefox put it on the home screen as a full-screen
-   app of their own, which works the same for Feschtgsport.
+2. Open `https://feschtgsport.example.net` on the phone **in Chrome**, tap "App" at the top, then "Installieren".
+   Only Chrome (and Samsung Internet on Samsung phones) makes a real app of it that is listed among the apps; Chrome
+   need not be your default browser. Brave, Edge, Firefox and Opera only put a full-screen shortcut on the home
+   screen; in them "App" offers to open the page in Chrome.
 3. On an iPhone, open the same address in Safari, tap Teilen, then „Zum Home-Bildschirm“.
 
 Recommended Cloudflare settings for the hostname:
