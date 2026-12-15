@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.2 – unreleased
+
+### Changed
+
+* The README explains how Feschtgsport becomes a real app on Android: Chrome installs it only over https, so the page
+  is reached through a Cloudflare Tunnel; over the address at home it can only make a shortcut.
+* On Android over `http://`, "App" says that only the https address installs the app, instead of showing steps
+  that can't work there.
+
+### Fixed
+
+* Behind a tunnel or proxy, ten wrong admin passwords from a stranger no longer lock out everyone: the lockout goes by
+  the visitor's own address. Through https the login cookie is sent only over https.
+
 ## 0.2.1 – 2026-12-15
 
 ### Changed

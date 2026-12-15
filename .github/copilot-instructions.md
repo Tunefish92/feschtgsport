@@ -66,7 +66,13 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
 - The page is an installable app: `client/public/manifest.webmanifest`, `sw.js`
   (never caches `/api`), `offline.html` and the "App" button (`InstallButton`), as in Beichtstuhl.
   It is installed from the browser; there is no APK and no Android project (the
-  user's decision). `sw.js` and the manifest are served with `no-cache`.
+  user's decision). Android installs it as a real app only over https, so the
+  public way in is a Cloudflare Tunnel (README "As an app on the phone"); over
+  `http://` at home it is only a shortcut. `sw.js` and the manifest are served
+  with `no-cache`.
+- Behind a tunnel every request comes from the tunnel's address: login lockouts
+  go by `auth.visitor` (Cloudflare's `CF-Connecting-IP` when the peer is
+  private, capped per peer), the cookie's `Secure` by `auth.came_by_https`.
 - Comparing across chains lives in `compare.py` (words and package size, no
   barcode needed); the basket lines are `compare.BASKET`.
 - Dropdowns are `components/Select`, check boxes `.check`, on/off settings

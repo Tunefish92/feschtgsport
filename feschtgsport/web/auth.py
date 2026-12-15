@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import os
 import secrets
 import time
@@ -26,6 +27,10 @@ HEADER = "x-feschtgsport"  # other sites can't send it, which keeps them from pr
 LIFETIME = 30 * 86400
 MAX_FAILURES = 10
 FAILURE_WINDOW = 15 * 60
+# Through a Cloudflare Tunnel every visitor comes from the tunnel's address, so the lockout goes by
+# the visitor's address Cloudflare names; this cap on the tunnel's own address still stops someone
+# at home who sends made-up headers.
+MAX_FAILURES_PER_PEER = 100
 
 
 def _random_key(folder: Path) -> bytes:
@@ -39,6 +44,30 @@ def _random_key(folder: Path) -> bytes:
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as file:
         file.write(key)
     return key
+
+
+def _private(address: str) -> bool:
+    """Whether an address is one of the home network or the machine itself (a tunnel runs there)."""
+    try:
+        return ipaddress.ip_address(address).is_private
+    except ValueError:
+        return False
+
+
+def visitor(request: Request) -> str:
+    """The address a login attempt counts against: the visitor's own address that Cloudflare names
+    when the request comes through a tunnel at home, otherwise the address the request comes from."""
+    peer = request.client.host if request.client else ""
+    named = request.headers.get("cf-connecting-ip", "").strip()
+    if named and _private(peer):
+        return named
+    return peer
+
+
+def came_by_https(request: Request) -> bool:
+    """Whether the browser used HTTPS, also when a tunnel or proxy passed the request on as HTTP."""
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or forwarded == "https"
 
 
 class Auth:
@@ -71,18 +100,25 @@ class Auth:
         return hmac.compare_digest(signature.encode(), self._sign(expires).encode()) and int(expires) > time.time()
 
     def sign_in(self, password: str, request: Request, response: Response) -> None:
-        """Sets the cookie for the right password. Ten wrong ones lock the address out for 15 minutes."""
+        """Sets the cookie for the right password. Ten wrong ones lock the visitor out for 15 minutes
+        (see `visitor`), a hundred from one address lock out that address."""
         if not self.enabled:
             raise HTTPException(503, "admin_disabled")
-        address = request.client.host if request.client else ""
+        peer = request.client.host if request.client else ""
+        keys = [f"visitor:{visitor(request)}", f"peer:{peer}"]
+        limits = [MAX_FAILURES, MAX_FAILURES_PER_PEER]
         now = time.monotonic()
-        recent = [moment for moment in self._failures.get(address, []) if now - moment < FAILURE_WINDOW]
-        if len(recent) >= MAX_FAILURES:
-            raise HTTPException(429, "too_many_attempts")
+        recent = {
+            key: [moment for moment in self._failures.get(key, []) if now - moment < FAILURE_WINDOW] for key in keys
+        }
+        for key, limit in zip(keys, limits, strict=True):
+            if len(recent[key]) >= limit:
+                raise HTTPException(429, "too_many_attempts")
         if not hmac.compare_digest(password.encode(), self._password):
-            self._failures[address] = [*recent, now]
+            for key in keys:
+                self._failures[key] = [*recent[key], now]
             raise HTTPException(401, "wrong_password")
-        self._failures.pop(address, None)
+        self._failures.pop(keys[0], None)
         expires = str(int(time.time()) + LIFETIME)
         response.set_cookie(
             COOKIE,
@@ -91,7 +127,7 @@ class Auth:
             path="/api",
             httponly=True,
             samesite="strict",
-            secure=request.url.scheme == "https",
+            secure=came_by_https(request),
         )
 
     def require(self, request: Request) -> None:

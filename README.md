@@ -23,8 +23,10 @@ The page is in German and opens on port 8080:
 - **Warenkorb**: everyday goods (milk, butter, eggs, flour, coffee, …) at every chain: the cheapest fitting article of
   each, priced for the same amount, and which chain is cheapest for the lines they all sell.
 - **Verwaltung**: the admin area, see below.
-- **As an app**: on a phone, "App" at the top puts Feschtgsport on the home screen; it then opens full screen
-  without an address bar, on Android and iPhone. There is nothing to download from a store.
+- **As an app**: on a phone, "App" at the top installs Feschtgsport; it then opens full screen from the home
+  screen, without an address bar, on Android and iPhone. There is nothing to download from a store. On Android this
+  needs the https address (see [As an app on the phone](#as-an-app-on-the-phone)); over `http://` Chrome only makes
+  a shortcut.
 
 Light and dark mode. Fonts and scripts come with the app. Only pictures of leaflet pages and articles are loaded from
 the chains' own servers, without telling them which page you came from.
@@ -67,6 +69,32 @@ docker compose up -d --build --remove-orphans
 folder to your server and run `install.sh` there; the `README.txt` next to it explains updates, backups and going
 back to the previous version. The page is then on port 8097. The template for the Docker tab is
 `unraid/feschtgsport.xml`.
+
+### As an app on the phone
+
+Chrome installs a page as a real app on Android only over **https**. Over the address at home
+(`http://<server>:8097`) it can only put a shortcut on the home screen that opens a browser tab. The simplest way
+to https is a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/):
+no port is opened on your router.
+
+1. In the Cloudflare dashboard (Zero Trust → Networks → Tunnels), add a public hostname to your tunnel, e.g.
+   `feschtgsport.example.net` → `http://<server>:8097` (Docker Compose: the port you chose, 8080 by default).
+2. Open `https://feschtgsport.example.net` on the phone in Chrome, tap "App" at the top, then "Installieren".
+3. On an iPhone, open the same address in Safari, tap Teilen, then „Zum Home-Bildschirm“.
+
+Recommended Cloudflare settings for the hostname:
+
+- SSL/TLS → Edge Certificates: **Always Use HTTPS** on, **HSTS** on.
+- Security → Bots: **Bot Fight Mode** on.
+- Security → WAF → Rate limiting rules: e.g. 20 requests per minute per IP for URI path starts with
+  `/api/admin/login`.
+
+What changes when the page is public:
+
+- Anyone with the address can read leaflets, offers and prices, as anyone at home can.
+- The admin area still needs the password. Ten wrong passwords lock out only the visitor who typed them, not you.
+  Through https the login cookie is sent only over https.
+- The API description (`/api/docs`) stays at home: through the tunnel it answers "not found".
 
 ## Admin area (Verwaltung)
 

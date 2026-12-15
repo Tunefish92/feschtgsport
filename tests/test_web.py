@@ -349,6 +349,31 @@ def test_login_locks_after_ten_wrong_passwords(client):
     assert answer.status_code == 429 and answer.json()["detail"] == "too_many_attempts"
 
 
+def test_a_stranger_behind_the_tunnel_does_not_lock_out_the_owner(client):
+    stranger = {**OWN_PAGE, "cf-connecting-ip": "203.0.113.7", "x-forwarded-proto": "https"}
+    for _ in range(10):
+        assert client.post("/api/admin/login", json={"password": "falsch"}, headers=stranger).status_code == 401
+    assert client.post("/api/admin/login", json={"password": PASSWORD}, headers=stranger).status_code == 429
+    owner = {**stranger, "cf-connecting-ip": "198.51.100.4"}
+    answer = client.post("/api/admin/login", json={"password": PASSWORD}, headers=owner)
+    assert answer.status_code == 200
+    # the browser used HTTPS, so the cookie is sent only over HTTPS
+    assert "secure" in answer.headers["set-cookie"].lower()
+
+
+def test_made_up_visitor_addresses_still_end_at_the_address_limit(client):
+    for number in range(100):
+        headers = {**OWN_PAGE, "cf-connecting-ip": f"203.0.113.{number}"}
+        assert client.post("/api/admin/login", json={"password": "falsch"}, headers=headers).status_code == 401
+    headers = {**OWN_PAGE, "cf-connecting-ip": "198.51.100.4"}
+    assert client.post("/api/admin/login", json={"password": PASSWORD}, headers=headers).status_code == 429
+
+
+def test_login_cookie_over_plain_http_is_not_marked_secure(client):
+    answer = client.post("/api/admin/login", json={"password": PASSWORD}, headers=OWN_PAGE)
+    assert answer.status_code == 200 and "secure" not in answer.headers["set-cookie"].lower()
+
+
 def test_forged_and_old_cookies_are_refused(client):
     for cookie in ("9999999999.abc", f"{int(time.time()) - 5}.abc", "x", "9999999999.é"):
         answer = client.get("/api/admin/settings", headers={"cookie": f"feschtgsport_admin={cookie}".encode()})

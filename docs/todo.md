@@ -63,3 +63,22 @@ guarded in `media.page_images`. The publication's data.json could not be read fr
 - [ ] Look at a few dozen articles: are "vergleichbar" matches sensible, are obvious ones missing? Adjust `STOP`
       (house brands, words of praise), `SIMILAR` and `SAME`.
 - [ ] Check every basket line on real data; adjust `BASKET` words and `avoid` lists where the wrong articles win.
+
+## 7. Android app over the Cloudflare Tunnel
+
+**Status:** open · **Found:** 2026-12-15
+
+> "for android, i want a Progressive Web App, like Beichtstuhl, not just a shortcut on the homescreen"
+
+**Cause (confirmed):** Chrome installs a web app only from a secure origin. Headless Chromium reports
+`not-from-secure-origin` for `http://10.0.0.x:8097` (no service worker runs there) and no installability error on
+`localhost`; the manifest, icons and service worker match Beichtstuhl's. Beichtstuhl installs because it is reached
+through its Cloudflare Tunnel over https.
+
+- [x] README "As an app on the phone": tunnel steps and Cloudflare settings
+- [x] "App" says so on Android over http
+- [x] Login lockout and cookie work behind the tunnel
+- [ ] Public hostname in the Cloudflare tunnel (e.g. `feschtgsport.tunefishservers.net` → `http://10.0.0.10:8097`)
+- [ ] Install from Chrome on a real Android phone and check it opens without an address bar
+
+**Done when:** the app installed over https starts full screen from the Android home screen.

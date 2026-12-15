@@ -26,13 +26,16 @@ function ShortcutOnlyHint({ browser }: { browser: string }) {
  * The "App" button in the header. Uses the browser's own install prompt where there is one
  * (Android Chrome, Edge, Samsung, desktop Chrome); otherwise, and always on iPhone, it explains
  * the few taps. In Brave, Firefox and co. on Android it first explains that they only make a
- * shortcut and points to Chrome. Hidden once the page runs as an installed app, and on computers
+ * shortcut and points to Chrome; over plain http it says that only the https address installs
+ * the app. Hidden once the page runs as an installed app, and on computers
  * whose browser can't install it.
  */
 export function InstallButton() {
   const { prompt, installed } = useInstall();
   const [help, setHelp] = useState(false);
   const browser = shortcutOnlyBrowser();
+  // Over plain http (the address at home) Android can only make a shortcut, whatever the browser.
+  const secure = window.isSecureContext;
 
   if (installed || (!prompt && !isPhone())) {
     return null;
@@ -69,7 +72,13 @@ export function InstallButton() {
             </>
           }
         >
-          {browser && <ShortcutOnlyHint browser={browser} />}
+          {!secure && !isIos() && (
+            <p className="problem">
+              Über diese Adresse (http) kann der Browser nur eine Verknüpfung anlegen. Als richtige App installieren
+              geht nur über die sichere Adresse mit https.
+            </p>
+          )}
+          {secure && browser && <ShortcutOnlyHint browser={browser} />}
           {isIos() ? (
             <ol className="install-steps">
               <li>
@@ -81,6 +90,7 @@ export function InstallButton() {
               <li>Tippe auf „Hinzufügen“, fertig.</li>
             </ol>
           ) : (
+            secure &&
             !browser && (
               <ol className="install-steps">
                 <li>Öffne das Menü des Browsers (⋮ oben rechts).</li>
@@ -90,12 +100,6 @@ export function InstallButton() {
                 </li>
               </ol>
             )
-          )}
-          {!window.isSecureContext && (
-            <p className="problem">
-              Über diese Adresse (http) kann der Browser nur eine Verknüpfung anlegen. Als richtige App installieren
-              geht über die sichere Adresse mit https.
-            </p>
           )}
           <p className="muted">
             Als App startet Feschtgsport im Vollbild, ohne Adressleiste, direkt vom Startbildschirm. Neue Preise kommen
