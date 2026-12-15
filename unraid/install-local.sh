@@ -50,7 +50,7 @@ TIME_ZONE="${TIME_ZONE:-Etc/UTC}"
 
 # The server's LAN address, for the icon and the hints.
 SERVER_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i == "src") print $(i + 1)}')"
-ICON="http://${SERVER_IP}:${PORT}/icon-192.png"
+ICON="http://${SERVER_IP}:${PORT}/icons/icon-192.png"
 
 # Prints a step.
 step() {
@@ -247,7 +247,7 @@ restore_secrets() {
   # The port that was in use comes back with them, unless another one was asked for.
   if [ -z "$GIVEN_PORT" ] && [ -s "$SECRETS/port" ]; then
     PORT="$(cat "$SECRETS/port")"
-    ICON="http://${SERVER_IP}:${PORT}/icon-192.png"
+    ICON="http://${SERVER_IP}:${PORT}/icons/icon-192.png"
   fi
 }
 

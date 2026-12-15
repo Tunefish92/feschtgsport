@@ -21,8 +21,11 @@ services:
       # Start values. What is saved in the admin area counts more.
       FESCHTGSPORT_PLZ: ${FESCHTGSPORT_PLZ:-1010}
       FESCHTGSPORT_AT: ${FESCHTGSPORT_AT:-06:15}
+      # SHA-256 fingerprint of the Android app's signing key, for /.well-known/assetlinks.json.
+      FESCHTGSPORT_ANDROID_FINGERPRINTS: ${FESCHTGSPORT_ANDROID_FINGERPRINTS:-}
     ports:
-      # Keep it in your home network: everyone who reaches the port can read leaflets and prices.
+      # Everyone who reaches the port can read leaflets and prices. The API description (/api/docs)
+      # answers only inside the home network, also when a tunnel or proxy makes the page public.
       - "${WEB_PORT:-8080}:8080"
     volumes:
       # Database, small leaflet covers and the key that signs the admin login.

@@ -1,0 +1,60 @@
+{
+  "packageId": "net.tunefishservers.feschtgsport",
+  "host": "feschtgsport.tunefishservers.net",
+  "name": "Feschtgsport",
+  "launcherName": "Feschtgsport",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#060A13",
+  "themeColorDark": "#060A13",
+  "navigationColor": "#0D1526",
+  "navigationColorDark": "#0D1526",
+  "navigationDividerColor": "#18243D",
+  "navigationDividerColorDark": "#18243D",
+  "backgroundColor": "#060A13",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://raw.githubusercontent.com/Tunefish92/feschtgsport/main/client/public/icons/icon-512.png",
+  "maskableIconUrl": "https://raw.githubusercontent.com/Tunefish92/feschtgsport/main/client/public/icons/maskable-512.png",
+  "monochromeIconUrl": "https://raw.githubusercontent.com/Tunefish92/feschtgsport/main/client/public/icons/monochrome-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "feschtgsport"
+  },
+  "appVersionName": "0.2.0",
+  "appVersionCode": 200,
+  "shortcuts": [
+    {
+      "name": "Flugblätter",
+      "shortName": "Flugblätter",
+      "url": "/flugblaetter",
+      "chosenIconUrl": "https://raw.githubusercontent.com/Tunefish92/feschtgsport/main/client/public/icons/icon-192.png"
+    },
+    {
+      "name": "Aktionen",
+      "shortName": "Aktionen",
+      "url": "/aktionen",
+      "chosenIconUrl": "https://raw.githubusercontent.com/Tunefish92/feschtgsport/main/client/public/icons/icon-192.png"
+    },
+    {
+      "name": "Warenkorb",
+      "shortName": "Warenkorb",
+      "url": "/warenkorb",
+      "chosenIconUrl": "https://raw.githubusercontent.com/Tunefish92/feschtgsport/main/client/public/icons/icon-192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://feschtgsport.tunefishservers.net/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://feschtgsport.tunefishservers.net/",
+  "minSdkVersion": 21,
+  "fingerprints": []
+}

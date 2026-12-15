@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Feschtgsport – offline</title>
+    <style>
+      /* the page's own colours (tokens.css), written out: this page must work without the server */
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        margin: 0;
+        padding: 24px;
+        background: #060a13;
+        color: #eaf3ff;
+        font-family: system-ui, sans-serif;
+        text-align: center;
+      }
+      img {
+        width: 88px;
+        height: 88px;
+      }
+      p {
+        color: #9fb2cd;
+      }
+      button {
+        min-height: 48px;
+        padding: 0 22px;
+        border: 0;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #56d6ff, #5de4df);
+        color: #03121d;
+        font: inherit;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/favicon.svg" alt="" />
+      <h1>Gerade kein Netz</h1>
+      <p>Feschtgsport braucht eine Verbindung zum Server, um aktuelle Preise zu zeigen.</p>
+      <button type="button" onclick="location.reload()">Noch einmal versuchen</button>
+    </main>
+  </body>
+</html>

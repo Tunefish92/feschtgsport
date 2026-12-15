@@ -199,3 +199,30 @@
     transform-origin: center;
   }
 }
+
+/* the app button and the theme button on the right */
+.nav-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.install-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--aurora)));
+  color: var(--on-accent);
+  font: 700 var(--fs-sm) / 1 var(--font-display);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.install-button .icon {
+  width: 18px;
+  height: 18px;
+}

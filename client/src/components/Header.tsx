@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "./Icon";
+import { InstallButton } from "./InstallButton";
 import { Link } from "./Link";
 
 const VIEWS: { href: string; name: string; icon: IconName; paths: string[] }[] = [
   { href: "/", name: "Start", icon: "home", paths: [""] },
   { href: "/flugblaetter", name: "Flugblätter", icon: "leaflet", paths: ["flugblaetter", "flugblatt"] },
   { href: "/aktionen", name: "Aktionen", icon: "percent", paths: ["aktionen"] },
-  { href: "/preise", name: "Preise", icon: "tag", paths: ["preise"] },
+  { href: "/preise", name: "Preise", icon: "tag", paths: ["preise", "warenkorb"] },
   { href: "/verwaltung", name: "Verwaltung", icon: "settings", paths: ["verwaltung"] },
 ];
 
@@ -36,7 +37,7 @@ function useScrolled(): boolean {
   return scrolled;
 }
 
-/** Name, main navigation and the theme button. `active` is the first part of the address. */
+/** Name, main navigation, the app button and the theme button. `active` is the first part of the address. */
 export function Header({ active }: { active: string }) {
   const scrolled = useScrolled();
   return (
@@ -56,10 +57,13 @@ export function Header({ active }: { active: string }) {
           </Link>
         ))}
       </nav>
-      <button type="button" className="icon-button theme" aria-label="Hell oder dunkel" onClick={toggleTheme}>
-        <Icon name="moon" />
-        <Icon name="sun" />
-      </button>
+      <div className="nav-tools">
+        <InstallButton />
+        <button type="button" className="icon-button theme" aria-label="Hell oder dunkel" onClick={toggleTheme}>
+          <Icon name="moon" />
+          <Icon name="sun" />
+        </button>
+      </div>
     </header>
   );
 }

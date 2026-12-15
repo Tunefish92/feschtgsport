@@ -19,6 +19,8 @@ const PATHS = {
   shop: "M4 10v10h16V10M3 10l2-6h14l2 6zM9 20v-6h6v6",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
   basket: "M3 10h18l-2 10H5zM8 10l4-7 4 7",
+  download: "M12 3v12M7 10l5 5 5-5M5 21h14",
+  share: "M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1",
 };
 
 export type IconName = keyof typeof PATHS;
