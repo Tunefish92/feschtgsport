@@ -15,6 +15,14 @@
 * Offers can be filtered by chain and sorted, also by discount and unit price, and more are loaded on demand.
 * Everything the page does is available as an API, described at `/api/docs`.
 * A template and an installer for Unraid.
+* **Bei allen Ketten**: every article lists the same article and comparable ones of the same size at the other
+  chains, the cheapest first. It works without barcodes: brand, name and package size are compared, and the chains'
+  own brands ("Clever", "S-BUDGET", "Milsani") count as comparable.
+* **Warenkorb**: everyday goods at every chain, priced for the same amount, and which chain is cheapest for the
+  articles they all sell.
+* "Preise" shows a chain's whole assortment, and can list only the normal prices or only the promotions.
+* **As an app**: "App" at the top of the page puts Feschtgsport on the phone's home screen; it opens full screen,
+  and shows a page of its own when there is no connection. An Android app can be built from `android/`.
 
 ### Changed
 
@@ -30,7 +38,21 @@
 * The page is made for phones first: nothing jumps while loading, buttons are large enough to tap, and the reader
   shows when a page is still loading.
 
+### Changed (since the first 0.2.0 builds)
+
+* Dropdowns, check boxes and switches have the page's own look; where the browser allows it (Chrome, Edge), the open
+  list of a dropdown does too.
+* The API description (`/api/docs`) opens only inside the home network, no longer through a public address.
+* Müller is asked as what it is, not as a browser, and its articles are found through the shop's search, since its
+  category pages hold none.
+
 ### Fixed
+
+* Leaflets that showed only their title page on every page: some leaflet pages named the cover first, and that
+  picture was taken for every page. Each page now gets its own picture, also from the publication's page list; a
+  stored leaflet whose pages repeat one picture opens as PDF instead until the next collection replaces it.
+* SPAR leaflets whose flipbook lacks its settings get their pages from the page count of its preview picture.
+* SPAR goes on without the app's headers if its API refuses them, and waits longer when it locks out a burst.
 
 * SPAR delivers its full assortment again; the search it used was switched off.
 * MPREIS delivers its assortment again; the shop changed its search.
@@ -44,7 +66,7 @@
 
 ### Known problems
 
-* Müller refuses automated access, so its articles and leaflets are missing.
+* Müller may still answer with a challenge page; its sources then report it and stop.
 
 ## 0.1.0
 

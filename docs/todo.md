@@ -1,22 +1,30 @@
 # To do
 
-Open items, newest last. The rework planned here on 2026-12-14 is done on `feature/rework`; what it changed stands in
-`CHANGELOG.md` under 0.2.0.
+Open items, newest last. The rework planned here on 2026-12-14 is done; what it changed stands in `CHANGELOG.md`
+under 0.2.0.
 
-## 1. Müller blocks automated access
+## 1. Müller: not checked against the real shop with the new requests
 
-**Status:** open, nothing to do from our side · **Found:** 2026-12-14
+**Status:** open · **Found:** 2026-12-14 · **Changed:** 2026-12-15
 
-`mueller` and `mueller-flugblatt` get a 403 challenge page, also with a browser's TLS fingerprint. They stay
-experimental. No attempt to get around the challenge.
+`mueller` and `mueller-flugblatt` got a 403 challenge page while they posed as a browser (curl_cffi). A plain client
+that names itself got the normal pages (checked 2026-12-15 for `/prospekte/` and `/search/?q=shampoo`), so the sources
+now send `Feschtgsport/…` as user agent, no fingerprint, one request every 2.5 s. Not yet run from a server:
+
+- [ ] Does `/prospekte/` answer the collector, and do the dates still stand before each PDF link?
+- [ ] Does the search page embed product data, or do the tiles have to be read (`tiles_in`)? Which page parameter
+      does it use (`page` is assumed)?
+- [ ] Should the challenge come back: leave it. No attempt to get around it.
 
 ## 2. Not checked on real devices
 
 **Status:** open · **Reported:** 2026-12-14
 
 - [ ] The installer and the template on a real Unraid server (tested in a Docker container that stands in for one)
-- [ ] The page on a real phone, above all iOS Safari: swiping in the reader, full screen, safe areas
+- [ ] The page on a real phone, above all iOS Safari: swiping in the reader, full screen, safe areas, adding it to the
+      home screen
 - [ ] GitHub Actions: the new jobs have not run yet; the arm64 image has never been built or started
+- [ ] The Android app: needs a signing key (android/README.md) and a release tag; never built
 
 ## 3. Data the shops no longer give us
 
@@ -34,3 +42,25 @@ experimental. No attempt to get around the challenge.
 Starlette's `TestClient` warns that it wants `httpx2` instead of `httpx`. Only the tests are affected.
 
 - [ ] Look at it once the app itself can move from `httpx`
+
+## 5. Leaflet pages: confirm the fix on real leaflets
+
+**Status:** open · **Found:** 2026-12-15
+
+The reader showed only the title page. Locally the reader turns pages of pictures and of PDFs correctly, so the
+cause was taken to be the stored page lists: a Publitas page HTML that names the cover first made every page the
+cover. Fixed in `pages.publitas_pages` (data.json first, then each page's own picture, never one picked twice) and
+guarded in `media.page_images`. The publication's data.json could not be read from the development machine.
+
+- [ ] After the next leaflet collection: do BILLA, BILLA PLUS and HOFER leaflets turn to different pages?
+- [ ] SPAR: do the `Image.ashx?PageNumber=n` pictures load (only used when the flipbook lacks its settings)?
+
+## 6. Comparison and basket: tune on real data
+
+**Status:** open · **Found:** 2026-12-15
+
+`compare.py` matches articles by words and package size. Tried on sample data only.
+
+- [ ] Look at a few dozen articles: are "vergleichbar" matches sensible, are obvious ones missing? Adjust `STOP`
+      (house brands, words of praise), `SIMILAR` and `SAME`.
+- [ ] Check every basket line on real data; adjust `BASKET` words and `avoid` lists where the wrong articles win.

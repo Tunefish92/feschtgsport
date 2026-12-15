@@ -32,6 +32,7 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
 - `feschtgsport/web/`: FastAPI. `public.py` needs no login, `admin.py` does.
   `dist/` is the built client (not committed).
 - `client/`: React 19, TypeScript, Vite, plain CSS. One folder per page.
+- `android/`: the Android app, a Trusted Web Activity built from `twa-manifest.json`.
 - `tests/`: offline pytest suite. Client tests lie next to the code.
 - `unraid/`: template, icon and installer (port 8097).
 
@@ -41,7 +42,8 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
 - Preserve source isolation: one source failure must not stop other collectors.
 - Keep third-party API requests conservative, use the existing HTTP retry
   behavior and respect rate limits. Do not try to get around a shop that blocks
-  automated access (Müller).
+  automated access: Müller is asked with an honest user agent and no browser
+  fingerprint, and a challenge page ends its source.
 - Default tests never ask live services; use synthetic or recorded payloads and
   the fixtures in `tests/conftest.py`.
 - `client/src/api/types.ts` mirrors `feschtgsport/web/schemas.py` and
@@ -58,6 +60,19 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
 - The start page reads everything but the leaflets and the status from
   `/api/dashboard`. Old prices of marktguru and clearance items are often wrong,
   so it leaves them out; keep it that way.
+- `/api/docs`, `/api/openapi.json` and `/swagger/` answer only inside the home
+  network (`from_home_network` in `web/app.py`: private client address, no
+  forwarding header with another one, a local host name); the client shows links
+  to them only there (`lib/network.ts`).
+- The page is an installable app: `client/public/manifest.webmanifest`, `sw.js`
+  (never caches `/api`), `offline.html`, the "App" button (`InstallButton`), and
+  the Android app in `android/` (Bubblewrap, `FESCHTGSPORT_ANDROID_FINGERPRINTS`
+  for `/.well-known/assetlinks.json`). `sw.js` and the manifest are served with
+  `no-cache`.
+- Comparing across chains lives in `compare.py` (words and package size, no
+  barcode needed); the basket lines are `compare.BASKET`.
+- Dropdowns are `components/Select`, check boxes `.check`, on/off settings
+  `.switch` (styles in `base.css`); no plain browser controls.
 - The page runs no code or fonts from other sites (the CSP in `web/app.py`
   enforces it). Only pictures may come straight from the chains; covers, PDFs and
   pictures of hosts that refuse other sites go through `web/media.py`.

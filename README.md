@@ -17,8 +17,14 @@ The page is in German and opens on port 8080:
   paper: two pages side by side on a wide screen, one on a phone. Swipe or use the arrow keys; a button
   enlarges the page to read the small print.
 - **Aktionen**: all current offers as cards with picture, old and new price, with search, a filter by chain, and sorting by discount or unit price.
-- **Preise**: the articles of all chains as cards; search them at once, and see the price history of each one as a chart.
+- **Preise**: the articles of all chains as cards; search them at once, or pick a chain to see its whole assortment,
+  also only the normal prices or only the promotions. Every article shows its price history as a chart and, cheapest
+  first, the same or a comparable article of the same size at every other chain.
+- **Warenkorb**: everyday goods (milk, butter, eggs, flour, coffee, …) at every chain: the cheapest fitting article of
+  each, priced for the same amount, and which chain is cheapest for the lines they all sell.
 - **Verwaltung**: the admin area, see below.
+- **As an app**: on a phone, "App" at the top puts Feschtgsport on the home screen; it then opens full screen
+  without an address bar. On Android there is also an app to download, see [android/README.md](android/README.md).
 
 Light and dark mode. Fonts and scripts come with the app. Only pictures of leaflet pages and articles are loaded from
 the chains' own servers, without telling them which page you came from.
@@ -37,8 +43,10 @@ docker compose up -d --build
 Open `http://your-server:8080`. A new installation starts collecting at once; the first run takes about half an hour,
 leaflets show up as soon as they are read. Data lies in `./data`.
 
-Keep the port inside your home network: everyone who can reach it can read prices and leaflets. Only the admin area
-asks for a password.
+Everyone who can reach the port can read prices and leaflets; only the admin area asks for a password. The API
+description (`/api/docs`) opens only inside the home network: from a private address, to an address of the home network
+(an IP, a name without a dot or one like `nas.local`), and without a header of a tunnel or proxy such as Cloudflare
+naming another one. Through a public name it answers "not found".
 
 ### Coming from 0.1
 
@@ -89,6 +97,7 @@ Everything in this table is optional. What is saved in the admin area counts mor
 | `FESCHTGSPORT_LIDL_STORE` | from the postcode | key of one Lidl store |
 | `FESCHTGSPORT_MARKTGURU_APIKEY`, `…_CLIENTKEY` | read from marktguru.at | only needed if reading them fails |
 | `FESCHTGSPORT_DB` | `data/feschtgsport.db` | the database file |
+| `FESCHTGSPORT_ANDROID_FINGERPRINTS` | none | SHA-256 fingerprint of the Android app's signing key, see [android/README.md](android/README.md) |
 | `WEB_PORT` | `8080` | port on the host (Docker Compose) |
 | `FESCHTGSPORT_DATA` | `./data` | data folder on the host (Docker Compose) |
 | `PUID`, `PGID` | `1000` | owner of the data folder (Docker) |
@@ -103,7 +112,7 @@ prints the list with the addresses behind it.
 |---|---|---|---|
 | BILLA | `billa`, 12,000 | `billa-aktionen` | `billa-flugblatt` |
 | BILLA PLUS | same shop as BILLA | | `billa-plus-flugblatt` |
-| SPAR, EUROSPAR, INTERSPAR | `spar`, about 43,000 (15 minutes) | `spar-aktionen` | `spar-flugblatt` |
+| SPAR, EUROSPAR, INTERSPAR | `spar`, about 43,500 (15 minutes) | `spar-aktionen`, about 1,700 | `spar-flugblatt` |
 | HOFER | `hofer`, 1,300 | `hofer-aktionen`, also for the coming weeks | `hofer-flugblatt` |
 | LIDL | `lidl`, 240 found by searching; there is no full list | `lidl-plus`, for one store | `lidl-flugblatt` |
 | PENNY | `penny`, 500 | `penny-aktionen` | |
@@ -112,11 +121,18 @@ prints the list with the addresses behind it.
 | Gurkerl.at | `gurkerl`, 3,000 found by searching | `gurkerl-aktionen` | |
 | dm | `dm`, 6,300 | | prints none |
 | BIPA | `bipa`, 12,300 | with the articles | |
-| Müller | `mueller`, **blocked** | | `mueller-flugblatt`, **blocked** |
+| Müller | `mueller`, experimental, found by searching | with the articles, and through marktguru | `mueller-flugblatt` |
 | All chains near you | | `marktguru`, offers from the leaflets, incl. ADEG, Nah&Frisch, Metro | |
 
-**Müller** answers automated requests with a "403 Client Challenge". The sources are there in case that changes, but
-they do not try to get around it. PENNY and BIPA have no public leaflet source that we know of. Unimarkt left the
+**SPAR**'s app API also answers without the app's own headers; if it ever refuses the app version these sources
+claim, they go on without them. When it locks out a burst of requests, they wait half a minute and more before asking
+again. Leaflets whose flipbook page lacks the page list get their pages from the page count in its preview picture.
+
+**Müller** has answered requests that posed as a browser with a "403 Client Challenge", while it serves the same pages
+to a client that says what it is (its robots.txt allows the shop pages). So the Müller sources name themselves in the
+user agent, send no browser fingerprint and ask at most every 2.5 seconds. Should a challenge come all the same, they
+report it and stop; nothing tries to get around it. The category pages hold no articles, so the catalogue searches the
+shop with a list of drugstore words. PENNY and BIPA have no public leaflet source that we know of. Unimarkt left the
 market in 2025.
 
 ## Command line
@@ -148,10 +164,14 @@ those stay as separate, historical articles.
 
 Every page uses the API, and so can you: `/api/docs` describes each endpoint and lets you try it. Reading prices,
 offers and leaflets needs no login; everything below `/api/admin` does. Changes must carry the header
-`X-Feschtgsport: 1`.
+`X-Feschtgsport: 1`. The description itself is only reachable inside the home network (see above); the endpoints
+work from everywhere the page does.
 
 ```bash
 curl "http://your-server:8080/api/products?q=bergk%C3%A4se"
+curl "http://your-server:8080/api/products?chain=spar&promotion=false&sort=name"   # SPAR's assortment
+curl "http://your-server:8080/api/products/billa/00-746506"   # with `compare`: the article at the other chains
+curl "http://your-server:8080/api/basket"
 curl "http://your-server:8080/api/dashboard"
 curl "http://your-server:8080/api/health"
 ```
@@ -179,12 +199,14 @@ feschtgsport/
   http.py        the one HTTP client: retries, a gap between requests per host
   units.py       prices, package sizes, unit prices, calendar days
   storage.py     SQLite; a price only gets a new row when it changes
+  compare.py     the same or a comparable article at other chains, and the basket
   collector.py   runs sources in parallel; one that fails never stops the others
   settings.py    settings and schedules
   runner.py      runs jobs in the background and starts them on schedule
   sources/       one module per chain, plus readers for the leaflet publishers
   web/           FastAPI: public.py, admin.py, login, pictures and PDFs
-client/          the page: React, TypeScript, Vite
+client/          the page: React, TypeScript, Vite; public/ holds the app manifest and the service worker
+android/         the Android app (Trusted Web Activity), built by Bubblewrap from twa-manifest.json
 unraid/          template, icon and installer
 ```
 
