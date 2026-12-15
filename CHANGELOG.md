@@ -8,6 +8,8 @@
   is reached through a Cloudflare Tunnel; over the address at home it can only make a shortcut.
 * On Android over `http://`, "App" says that only the https address installs the app, instead of showing steps
   that can't work there.
+* "App" installs Feschtgsport in every Android browser that can, Brave, Edge, Opera and Firefox included, instead of
+  warning that they only make a shortcut and sending you to Chrome.
 
 ### Fixed
 

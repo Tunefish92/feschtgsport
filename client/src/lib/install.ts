@@ -73,39 +73,3 @@ export function isIos(): boolean {
 export function isPhone(): boolean {
   return isIos() || /Android|Mobi/i.test(navigator.userAgent);
 }
-
-/**
- * The Android browser in use when it can only put a shortcut on the home screen, or null.
- * Only Chrome and Samsung Internet install a web app as a real Android app (a WebAPK); a shortcut
- * from Brave, Firefox, Opera or DuckDuckGo opens the site in a browser tab with its address bar.
- */
-export function shortcutOnlyBrowser(): string | null {
-  const agent = navigator.userAgent;
-  if (!/Android/i.test(agent)) {
-    return null;
-  }
-  // Brave hides itself in the user agent but adds navigator.brave.
-  if ("brave" in navigator) {
-    return "Brave";
-  }
-  if (/Firefox\//.test(agent)) {
-    return "Firefox";
-  }
-  if (/OPR\//.test(agent)) {
-    return "Opera";
-  }
-  if (/DuckDuckGo\//.test(agent)) {
-    return "DuckDuckGo";
-  }
-  return null;
-}
-
-/**
- * An Android intent link that opens the current page in Chrome, or the Chrome page in the Play
- * Store when Chrome isn't installed. Only works from a tap on a link.
- */
-export function openInChromeLink(): string {
-  const { host, pathname } = window.location;
-  const fallback = encodeURIComponent("https://play.google.com/store/apps/details?id=com.android.chrome");
-  return `intent://${host}${pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${fallback};end`;
-}
