@@ -103,4 +103,10 @@ The repository uses `main`; keep changes small and use `feature/<topic>` or
 `Area: what changed`. Do not push or publish unless the user explicitly asks.
 A pushed `v*` tag publishes the image to ghcr.io.
 
+A release always includes the Unraid bundle (user, 2026-12-15): when the user
+asks for a release, also run `scripts/unraid-bundle.sh` on the release commit,
+run the smoke test, copy `dist/unraid/` to `/mnt/filesharing/unraid-share/feschtgsport/`
+and check it there with `sha256sum -c` and `cmp` (the share keeps old file
+times, so `ls` does not show a new copy).
+
 Keep `.github/copilot-instructions.md` in step with this file.
