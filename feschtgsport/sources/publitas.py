@@ -125,7 +125,7 @@ async def read_publication(
         return
     num_pages = data.get("numPages") or len(data.get("pages") or []) or 0
     config = data.get("config") or {}
-    images = await pages.publitas_pages(ctx, base, num_pages)
+    images = await pages.publitas_pages(ctx, base, num_pages, data)
     leaflet = Leaflet(
         source=source,
         chain=chain,

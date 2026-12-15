@@ -34,8 +34,15 @@ HOST_GAP = {
     "api-scp.spar-ics.com": 0.6,
     "search-spar.spar-ics.com": 0.6,
     "api.marktguru.at": 0.4,
+    "www.mueller.at": 2.5,
 }
 DEFAULT_GAP = 0.15
+# Hosts that lock a client out for a while after a burst: a "busy" answer without
+# Retry-After waits at least this long (times the attempt) before the next try.
+HOST_COOLDOWN = {
+    "api-scp.spar-ics.com": 30.0,
+    "www.mueller.at": 30.0,
+}
 
 # How many requests the current source has sent. Sources share one client and
 # run side by side, so the client's own total can't tell them apart.
@@ -139,7 +146,11 @@ class Http:
                     return None
                 if status == 429 or status in RETRYABLE:
                     # without a Retry-After, a host with a long gap also needs longer to forgive
-                    wait = max(2.0 * (2**attempt), 3 * HOST_GAP.get(host, 0)) if retry_after is None else retry_after
+                    wait = (
+                        max(2.0 * (2**attempt), 3 * HOST_GAP.get(host, 0), HOST_COOLDOWN.get(host, 0) * (attempt + 1))
+                        if retry_after is None
+                        else retry_after
+                    )
                     if attempt == MAX_RETRIES or wait > MAX_WAIT:
                         raise SourceError(f"{host} answered HTTP {status}", status)
                     log.info("%s: HTTP %s, waiting %.0fs", host, status, wait)

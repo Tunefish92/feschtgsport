@@ -2,7 +2,9 @@ import json
 from datetime import date, timedelta
 
 import httpx
+import pytest
 
+from feschtgsport.http import SourceError
 from feschtgsport.models import Leaflet
 from feschtgsport.sources import bipa, brochures, lidl, mueller, pages
 from feschtgsport.storage import Store
@@ -133,17 +135,52 @@ def test_mueller_products_from_every_embedding():
     assert got["999"].price == 2.49
 
 
-async def test_mueller_catalog_stops_on_an_empty_page(router, ctx, monkeypatch):
-    monkeypatch.setattr(mueller, "CATEGORIES", ["drogerie"])
+async def test_mueller_catalog_sweeps_the_search(router, ctx, monkeypatch):
+    monkeypatch.setattr(mueller, "SWEEP", ["duschgel"])
     page = (
         '<script id="__NEXT_DATA__" type="application/json">'
         + json.dumps({"props": {"products": [{"productId": "1", "name": "A", "price": 1.99, "oldPrice": 2.49}]}})
         + "</script>"
     )
-    router.on("www.mueller.at/c/drogerie/", lambda r: page if r.url.params["page"] == "1" else "<html></html>")
+    router.on("www.mueller.at/search/", lambda r: page if "page" not in r.url.params else "<html></html>")
     got = await collect_all(mueller.MuellerCatalog().fetch(ctx))
     assert [type(r).__name__ for r in got] == ["Product", "Offer"]
-    assert len(router.sent("www.mueller.at")) == 2
+    sent = router.sent("www.mueller.at")
+    assert len(sent) == 2 and sent[0].url.params["q"] == "duschgel" and sent[1].url.params["page"] == "2"
+    assert "Feschtgsport/" in sent[0].headers["user-agent"]  # says what it is instead of posing as a browser
+
+
+TILES = """<ul>
+<li><a href="/p/syoss-shampoo-intense-keratin-IPN3077500/"><img src="https://cdn.mueller.de/a.jpg"
+ alt="SYOSS Shampoo Intense Keratin"></a><a href="/p/syoss-shampoo-intense-keratin-IPN3077500/">SYOSS Shampoo
+ Intense Keratin</a><span>2,99 €</span><s>5,99 €</s><small>2,99 € / 440 MILLILITER</small></li>
+<li><a href="https://www.mueller.at/p/pantene-pro-v-haarshampoo-repair-care-IPN2616883/">Pantene</a>
+ <span>ab 3,75 €</span></li>
+<li><a href="/p/no-price-IPN1/">x</a></li>
+</ul>"""
+
+
+def test_mueller_tiles():
+    got = {p.id: p for p in mueller.products_in(TILES)}
+    syoss = got["IPN3077500"]
+    assert (syoss.name, syoss.price, syoss.regular_price, syoss.on_promotion) == (
+        "SYOSS Shampoo Intense Keratin",
+        2.99,
+        5.99,
+        True,
+    )
+    assert (syoss.unit_price, syoss.unit, syoss.quantity) == (6.8, "l", 0.44)
+    assert syoss.url == "https://www.mueller.at/p/syoss-shampoo-intense-keratin-IPN3077500/"
+    assert syoss.image == "https://cdn.mueller.de/a.jpg"
+    assert got["IPN2616883"].price == 3.75 and got["IPN2616883"].regular_price is None
+    assert "IPN1" not in got
+
+
+async def test_mueller_reports_a_challenge(router, ctx):
+    router.on("www.mueller.at/prospekte/", "<html><title>Client Challenge</title></html>")
+    with pytest.raises(SourceError, match="challenge"):
+        await collect_all(mueller.MuellerLeaflets().fetch(ctx))
+    assert len(router.sent("www.mueller.at")) == 1  # asked once, nothing tried around it
 
 
 # ---------------------------------------------------------------- BIPA

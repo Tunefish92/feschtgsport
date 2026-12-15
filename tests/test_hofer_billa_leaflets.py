@@ -2,7 +2,7 @@ import re
 from datetime import date
 
 from feschtgsport.models import Leaflet, Offer
-from feschtgsport.sources import billa, hofer, publitas
+from feschtgsport.sources import billa, hofer, pages, publitas
 from tests.conftest import collect_all
 
 
@@ -195,3 +195,44 @@ async def test_leaflet_without_products_is_not_asked_for_every_page(router, ctx)
     assert len(await collect_all(records)) == 1
     asked = [call for call in router.calls if call.url.path.endswith("hotspots_data.json")]
     assert len(asked) == publitas.EMPTY_SPREADS
+
+
+def test_publitas_pages_from_data_json():
+    data = {
+        "numPages": 3,
+        "spreads": [
+            {
+                "pages": [
+                    {
+                        "number": 1,
+                        "images": {"at600": "/1/2/pages/aaa-at600.jpg", "at1600": "/1/2/pages/aaa-at1600.jpg"},
+                    }
+                ]
+            },
+            {
+                "pages": [
+                    {"number": 2, "images": {"at1600": "/1/2/pages/bbb-at1600.jpg"}},
+                    {"number": 3, "images": {"at1600": "/1/2/pages/ccc-at1600.jpg"}},
+                ]
+            },
+        ],
+    }
+    got = pages.publitas_data_images(data, "https://view.publitas.com/billa-at/x")
+    assert got == [f"https://view.publitas.com/1/2/pages/{name}-at1600.jpg" for name in ("aaa", "bbb", "ccc")]
+    twice = {"pages": [{"images": {"at1600": "/1/2/pages/aaa-at1600.jpg"}}] * 2}
+    assert pages.publitas_data_images(twice, "https://view.publitas.com/x") == []
+
+
+async def test_publitas_pages_never_repeat_the_cover(router, ctx):
+    """Pages whose HTML names the cover first still get their own picture, and the title page never repeats."""
+    cover = "https://view.publitas.com/90963/3595392/pages/00000000-0000-0000-0000-000000000001-at1600.jpg"
+
+    def page(request):
+        n = int(request.url.path.rsplit("/", 1)[1])
+        own = f"https://view.publitas.com/90963/3595392/pages/00000000-0000-0000-0000-00000000000{n}-at1600.jpg"
+        return f'<meta property="og:image" content="{cover}"><img src="{own}">' if n < 4 else f'<img src="{cover}">'
+
+    router.on("view.publitas.com/x/1/page/", page)
+    got = await pages.publitas_pages(ctx, "https://view.publitas.com/x/1", 5)
+    assert [url[-20:-11] for url in got] == ["000000001", "000000002", "000000003"]
+    assert len(set(got)) == len(got)

@@ -1,3 +1,5 @@
+import base64
+import json
 from datetime import date, timedelta
 
 from feschtgsport.sources import ipaper, spar
@@ -133,3 +135,45 @@ async def test_spar_leaflets_get_their_pages_from_the_flipbook(router, ctx):
     router.on("flugblatt.spar.at", FLIPBOOK)
     (got,) = await collect_all(spar.SparLeaflets().fetch(ctx))
     assert got.pages == 3 and "token" not in got.page_images[0]  # the policy expires, so it is not stored
+
+
+async def test_app_headers_are_dropped_when_spar_refuses_them(router, ctx):
+    def answer(request):
+        if "sp-app-version" in request.headers:
+            return 426  # "update the app"
+        return {"totalHits": 1, "items": [app_item("1")]}
+
+    router.on("api-scp.spar-ics.com", answer)
+    got = await collect_all(spar.SparCatalog().fetch(ctx))
+    assert len(got) == 1
+    sent = router.sent("api-scp.spar-ics.com")
+    assert ["sp-app-version" in r.headers for r in sent] == [True, False]
+
+
+def og_page(count):
+    settings = json.dumps({"PaperGuid": "b8bac595", "PageNumber": 1, "PageCount": count, "StartOnSpread": False})
+    encoded = base64.b64encode(settings.encode()).decode()
+    return f'<meta property="og:image" content="https://cdn.ipaper.io/OpenGraphImage.ashx?v={encoded}">'
+
+
+def test_ipaper_page_count():
+    assert ipaper.page_count(og_page(16)) == 16
+    assert ipaper.page_count(FLIPBOOK) == 3
+    assert ipaper.page_count("<html></html>") is None
+    first = "https://ipaper.ipapercms.dk/spar-austria/kaernten/spar/x/Image.ashx?PageNumber=1&ImageType=Normal"
+    assert ipaper.is_numbered(first) and not ipaper.is_numbered("https://x/a.jpg")
+    assert ipaper.numbered(first, 2)[1].endswith("Image.ashx?PageNumber=2&ImageType=Normal")
+
+
+async def test_spar_leaflets_without_flipbook_settings_number_their_pages(router, ctx):
+    until = (date.today() + timedelta(days=4)).isoformat()
+    image = "https://ipaper.ipapercms.dk/spar-austria/kaernten/spar/kw-50/Image.ashx?PageNumber=1&ImageType=Normal"
+    leaflet = {"name": "Flugblatt KW 50", "url": "https://flugblatt.spar.at/kaernten/kw-50/", "image": image}
+    leaflet["validTo"] = until
+    router.on(
+        "api-scp.spar-ics.com", {"regions": [{"name": "Kärnten", "types": [{"name": "SPAR", "leaflets": [leaflet]}]}]}
+    )
+    router.on("flugblatt.spar.at", og_page(16))
+    (got,) = await collect_all(spar.SparLeaflets().fetch(ctx))
+    assert got.pages == 16 and len(got.page_images) == 16 and got.cover == image
+    assert got.page_images[15].endswith("PageNumber=16&ImageType=Normal")

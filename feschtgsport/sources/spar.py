@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import logging
 import re
+import weakref
 from datetime import date, timedelta
 from typing import AsyncIterator, Optional
 
 from feschtgsport import units
+from feschtgsport.http import SourceError
 from feschtgsport.models import Leaflet, Offer, Product
 from feschtgsport.regions import province_name
 from feschtgsport.sources import pages
@@ -30,6 +32,10 @@ from feschtgsport.sources.base import CatalogSource, Context, LeafletSource, Off
 log = logging.getLogger(__name__)
 
 APP = "https://api-scp.spar-ics.com/mobile/b2c/apps/spar/v1/spar-app-at/v9/public"
+# What the app sends about itself. The API also answers without (checked in December
+# 2026), so when it refuses an app version it no longer supports, the rest of the
+# run goes without these headers.
+REFUSED_APP = (400, 401, 403, 410, 412, 426)
 APP_HEADERS = {
     "sp-app-version": "2.14.0",
     "sp-app-language": "de",
@@ -105,6 +111,23 @@ def parse_app_item(p: dict) -> Optional[Product]:
     )
 
 
+_PLAIN: "weakref.WeakSet[object]" = weakref.WeakSet()  # HTTP clients that SPAR refused the app headers
+
+
+async def app_json(ctx: Context, url: str, params: Optional[dict] = None):
+    """One answer of the app's API. When it refuses the app's headers, it is asked again
+    without them, and so is every later request of the same collection."""
+    if ctx.http not in _PLAIN:
+        try:
+            return await ctx.http.get_json(url, params=params, headers=APP_HEADERS, ok=(404,))
+        except SourceError as exc:
+            if exc.status not in REFUSED_APP:
+                raise
+            log.info("SPAR refused the app headers (HTTP %s), asking without them", exc.status)
+            _PLAIN.add(ctx.http)
+    return await ctx.http.get_json(url, params=params, ok=(404,))
+
+
 async def app_search(
     ctx: Context, query: str, *, on_sale: bool = False, limit: Optional[int] = None
 ) -> AsyncIterator[dict]:
@@ -114,12 +137,7 @@ async def app_search(
         params["filter"] = "inAngebot:true"
     page, seen = 1, 0
     while True:
-        data = (
-            await ctx.http.get_json(
-                f"{APP}/productworld/productsearch/{page}", params=params, headers=APP_HEADERS, ok=(404,)
-            )
-            or {}
-        )
+        data = await app_json(ctx, f"{APP}/productworld/productsearch/{page}", params=params) or {}
         items = data.get("items") or []
         total = data.get("totalHits") or 0
         for item in items:
@@ -265,13 +283,13 @@ class SparLeaflets(LeafletSource):
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
         """Yields the leaflets that are not over yet, with their page pictures."""
-        data = await ctx.http.get_json(f"{APP}/catalog", headers=APP_HEADERS)
+        data = await app_json(ctx, f"{APP}/catalog")
         today = date.today()
         for leaflet in parse_catalog(data, province_name(ctx.plz)):
             if leaflet.valid_to and leaflet.valid_to < today:
                 continue
             if leaflet.url and not leaflet.page_images:
-                images, pdf = await pages.resolve(ctx, leaflet.url)
+                images, pdf = await pages.resolve(ctx, leaflet.url, leaflet.cover)
                 leaflet.page_images = images or None
                 leaflet.pdf_url = leaflet.pdf_url or pdf
                 leaflet.pages = leaflet.pages or (len(images) if images else None)

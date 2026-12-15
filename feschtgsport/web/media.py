@@ -32,8 +32,13 @@ MAX_PDF = 250 * 1024 * 1024
 
 
 def page_images(leaflet: sqlite3.Row) -> list[str]:
-    """The stored page pictures of a leaflet, in reading order."""
-    return json.loads(leaflet["page_images"]) if leaflet["page_images"] else []
+    """The stored page pictures of a leaflet, in reading order.
+
+    A list that names one picture twice came from a viewer that showed its cover on every
+    page (Publitas before December 2026); it is not used, so the reader turns to the PDF
+    instead of showing the title page again and again. The next collection replaces it."""
+    images = json.loads(leaflet["page_images"]) if leaflet["page_images"] else []
+    return images if len(set(images)) == len(images) else []
 
 
 def _shrink_image(source: str, target: Path) -> None:

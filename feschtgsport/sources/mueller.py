@@ -1,15 +1,24 @@
 """Müller Austria (drugstore, perfumery, toys).
 
-mueller.at is a Next.js shop. mueller.de answers plain HTTP clients with a
-"403 Client Challenge", so every request here goes through curl_cffi with a
-browser TLS fingerprint; should that not be enough, the source reports the
-403 and the rest of the run carries on.
+mueller.at is a Next.js shop. Its robots.txt allows everything but cart,
+checkout and account. The shop has answered requests that pretend to be a
+browser with a "403 Client Challenge", while it serves the same pages to a
+client that says what it is. So these sources say who they are (FESCHTGSPORT
+in the user agent), send no browser fingerprint, ask slowly, and when the shop
+still answers with a challenge, they report it and stop; nothing is tried to
+get around it.
 
 * Leaflets: /prospekte/ links the PDFs on dam.prod.ecom.mueller.de with their
-  validity printed next to them ("14.12.–19.12.2026").
-* Catalogue (experimental): category pages /c/{category}/?page=N. Their
-  product data is read from whatever the page embeds: __NEXT_DATA__, the
-  React server-component payload (self.__next_f), or schema.org JSON-LD.
+  validity printed next to them ("14.12. - 19.12.2026").
+* Catalogue (experimental): the category pages are landing pages without
+  articles (checked December 2026), but the search lists 60 articles a page:
+  /search/?q={word}&page={n}. A sweep over drugstore words collects the
+  assortment. Articles are read from whatever the page embeds (__NEXT_DATA__,
+  the React server-component payload self.__next_f, schema.org JSON-LD), or
+  else from the article tiles: a link /p/{name}-IPN{number}/, the prices and
+  the "Grundpreis" ("2,99 € / 440 MILLILITER") after it.
+
+Müller's leaflet offers also come through marktguru (see marktguru.py).
 """
 
 from __future__ import annotations
@@ -20,7 +29,7 @@ import re
 from datetime import date
 from typing import Any, AsyncIterator, Iterator, Optional
 
-from feschtgsport import units
+from feschtgsport import __version__, units
 from feschtgsport.http import SourceError
 from feschtgsport.models import Leaflet, Offer, Product
 from feschtgsport.sources.base import CatalogSource, Context, LeafletSource
@@ -28,11 +37,63 @@ from feschtgsport.sources.base import CatalogSource, Context, LeafletSource
 log = logging.getLogger(__name__)
 
 ORIGIN = "https://www.mueller.at"
-HTML = {"accept": "text/html,application/xhtml+xml"}
+HTML = {
+    "accept": "text/html,application/xhtml+xml",
+    "user-agent": f"Feschtgsport/{__version__} (price comparison for private use; +https://github.com/Tunefish92/feschtgsport)",
+}
 PDF = re.compile(r"https://dam\.prod\.ecom\.mueller\.de/[^\"'\s<>\\]+?\.pdf")
 DATES = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})?\s*(?:[–-]|bis)\s*(\d{1,2})\.(\d{1,2})\.(\d{4})")
-CATEGORIES = ["drogerie", "parfuemerie", "naturshop", "tiershop", "haushalt"]  # toys, books, media left out
-MAX_PAGES = 80
+# drugstore, perfumery, health food, pets and household; toys, books and media are left out
+SWEEP = [
+    "shampoo",
+    "spülung",
+    "duschgel",
+    "seife",
+    "deo",
+    "zahnpasta",
+    "zahnbürste",
+    "mundspülung",
+    "creme",
+    "bodylotion",
+    "gesichtspflege",
+    "sonnenschutz",
+    "rasierer",
+    "rasierklingen",
+    "haarfarbe",
+    "haarspray",
+    "make-up",
+    "lippenstift",
+    "mascara",
+    "nagellack",
+    "parfum",
+    "eau de toilette",
+    "windeln",
+    "feuchttücher",
+    "babynahrung",
+    "binden",
+    "tampons",
+    "watte",
+    "pflaster",
+    "vitamine",
+    "tee",
+    "kaffee",
+    "müsli",
+    "nüsse",
+    "schokolade",
+    "waschmittel",
+    "weichspüler",
+    "spülmittel",
+    "geschirrspültabs",
+    "reiniger",
+    "toilettenpapier",
+    "küchenrolle",
+    "taschentücher",
+    "müllbeutel",
+    "katzenfutter",
+    "hundefutter",
+    "katzenstreu",
+]
+MAX_PAGES = 25  # 60 articles each
 
 
 # ----------------------------------------------------------------------
@@ -94,7 +155,7 @@ class MuellerLeaflets(LeafletSource):
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Leaflet]:
         """Yields the leaflets on the overview page that are not over yet."""
-        html = await ctx.http.get_text(f"{ORIGIN}/prospekte/", headers=HTML, impersonate=True)
+        html = await _page(ctx, f"{ORIGIN}/prospekte/")
         today = date.today()
         for leaflet in parse_prospekte(html or ""):
             if leaflet.valid_to and leaflet.valid_to < today:
@@ -218,15 +279,88 @@ def product_from(d: dict) -> Optional[Product]:
     )
 
 
+_TILE = re.compile(r'href="(?:https://www\.mueller\.at)?(/p/([a-z0-9][a-z0-9\-]*?)-(ipn\d+|\d{5,})/?)"', re.I)
+_EURO = re.compile(r"(\d{1,4},\d{2})\s*€")
+_BASE_PRICE = re.compile(r"(\d{1,4},\d{2})\s*€\s*/\s*(\d+(?:[.,]\d+)?)?\s*([A-Za-zÄÖÜäöü]+)")
+_ATTR_NAME = re.compile(r'(?:alt|title|aria-label)="([^"]{3,200})"')
+
+
+def tiles_in(html: str) -> list[Product]:
+    """The articles of a listing read off its tiles, for when the page embeds no product data.
+    A tile runs from its article link to the link of the next article."""
+    links = list(_TILE.finditer(html or ""))
+    out: dict[str, Product] = {}
+    for position, link in enumerate(links):
+        pid = link[3].upper()
+        if pid in out:
+            continue
+        end = next((m.start() for m in links[position + 1 :] if m[3].upper() != pid), len(html))
+        tile = html[link.start() : min(end, link.start() + 6000)]
+        text = _text(tile).replace("&euro;", "€").replace("&#8364;", "€")
+        base = _BASE_PRICE.search(text)
+        amounts = [units.money(m[1]) for m in _EURO.finditer(_BASE_PRICE.sub(" ", text))]
+        amounts = [amount for amount in amounts if amount and amount > 0]
+        if not amounts:
+            continue
+        named = [m[1].strip() for m in _ATTR_NAME.finditer(tile) if not _EURO.search(m[1])]
+        name = max(named, key=len) if named else link[2].replace("-", " ").title()
+        price = min(amounts)
+        regular = max(amounts) if max(amounts) > price else None
+        unit_price, unit, quantity = None, None, None
+        if base:  # the price of a stated amount: "2,99 € / 440 MILLILITER" or "6,80 € / 1 LITER"
+            amount = units.money(base[1])
+            unit_price, unit = units.per_base(amount, base[2] or 1, base[3])
+            if base[2] and amount is not None and abs(amount - price) < 0.011:
+                quantity = units.normalize(base[2], base[3])[0]  # the package itself
+            elif unit_price:
+                quantity = round(price / unit_price, 3)
+        out[pid] = Product(
+            chain="mueller",
+            id=pid,
+            name=units.clean_text(name) or pid,
+            price=price,
+            regular_price=regular,
+            unit_price=unit_price,
+            unit=unit,
+            quantity=quantity,
+            size_text=f"{base[2]} {base[3].lower()}"
+            if base and base[2] and quantity == units.normalize(base[2], base[3])[0]
+            else None,
+            on_promotion=regular is not None,
+            url=ORIGIN + link[1],
+            image=_tile_image(tile),
+        )
+    return list(out.values())
+
+
+def _tile_image(tile: str) -> Optional[str]:
+    """The article picture of a tile: the first https picture in it."""
+    m = re.search(r'(?:src|srcset)="(https://[^"\s,]+?\.(?:jpe?g|png|webp)[^"\s,]*)', tile, re.I)
+    return m[1] if m else None
+
+
 def products_in(html: str) -> list[Product]:
-    """All products in the JSON embedded in a page, each once."""
+    """All products a page shows, each once: from the JSON it embeds, else from its tiles."""
     found: dict[str, Product] = {}
     for blob in _json_blobs(html or ""):
         for d in _walk(blob):
             prod = product_from(d)
             if prod and prod.id not in found:
                 found[prod.id] = prod
-    return list(found.values())
+    return list(found.values()) or tiles_in(html or "")
+
+
+async def _page(ctx: Context, url: str, params: Optional[dict] = None) -> Optional[str]:
+    """One page of the shop. A challenge instead of the page ends the source with a clear message."""
+    try:
+        html = await ctx.http.get_text(url, params=params, headers=HTML, ok=(404,))
+    except SourceError as exc:
+        if exc.status == 403:
+            raise SourceError("mueller.at answers with a challenge page (HTTP 403); not tried around it", 403) from exc
+        raise
+    if html and "Client Challenge" in html[:5000]:
+        raise SourceError("mueller.at answers with a challenge page; not tried around it", 403)
+    return html
 
 
 class MuellerCatalog(CatalogSource):
@@ -235,25 +369,18 @@ class MuellerCatalog(CatalogSource):
     name = "mueller"
     chain = "mueller"
     status = "experimental"
-    endpoint = "www.mueller.at/c/{category}/?page=N (embedded Next.js data)"
-    description = "Müller drugstore, perfumery, pet and household assortment; promotions come out as offers too."
+    endpoint = "www.mueller.at/search/?q={word}&page=N (tiles or embedded Next.js data)"
+    description = "Müller drugstore, perfumery, pet and household articles found by a sweep of searches; promotions come out as offers too."
 
     async def fetch(self, ctx: Context) -> AsyncIterator[Product | Offer]:
-        """Walks the categories page by page; a 403 ends the run, since the shop refuses us then."""
+        """Searches every sweep word page by page; a page without new articles ends a word."""
         n, seen = 0, set()
-        for category in CATEGORIES:
+        for word in list(dict.fromkeys([*ctx.terms, *SWEEP])):
             for page in range(1, MAX_PAGES + 1):
-                try:
-                    html = await ctx.http.get_text(
-                        f"{ORIGIN}/c/{category}/", params={"page": page}, headers=HTML, ok=(404,), impersonate=True
-                    )
-                except SourceError as exc:
-                    if exc.status == 403:
-                        raise SourceError("mueller.at refuses this client (403 challenge)", 403) from exc
-                    raise
+                html = await _page(ctx, f"{ORIGIN}/search/", {"q": word, **({"page": page} if page > 1 else {})})
                 new = [p for p in products_in(html or "") if p.id not in seen]
                 if not new:
-                    break  # past the last page, or the page carries no product data
+                    break  # past the last page, or the page carries no articles
                 for prod in new:
                     seen.add(prod.id)
                     yield prod
@@ -265,5 +392,4 @@ class MuellerCatalog(CatalogSource):
 
     async def search(self, ctx: Context, query: str, limit: int = 20) -> list[Product]:
         """Searches the shop for a text."""
-        html = await ctx.http.get_text(f"{ORIGIN}/search/", params={"q": query}, headers=HTML, impersonate=True)
-        return products_in(html or "")[:limit]
+        return products_in(await _page(ctx, f"{ORIGIN}/search/", {"q": query}) or "")[:limit]
