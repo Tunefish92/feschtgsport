@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from feschtgsport import __version__
+from feschtgsport import __version__, compare
 from feschtgsport.storage import BELIEVABLE_DISCOUNT, Store
 from feschtgsport.web import schemas
 from feschtgsport.web.deps import StoreDep
@@ -176,14 +176,17 @@ def products(
     chain: Optional[str] = ChainQuery,
     sort: Literal["relevance", "discount", "unit_price", "price", "name"] = "relevance",
     old: bool = Query(default=False, description="Also articles no chain has listed for two weeks"),
+    promotion: Optional[bool] = Query(
+        default=None, description="true: only articles on promotion; false: only those at their normal price"
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     store: Store = StoreDep,
 ) -> schemas.ProductPage:
-    """Articles of every chain with their latest price."""
+    """Articles of every chain with their latest price; with a chain and no text, that chain's whole assortment."""
     day = None if old else date.today()
-    counts = store.count_products(q, day)
-    rows = store.search_products(q, chain, limit, offset=offset, sort=sort, day=day)
+    counts = store.count_products(q, day, promotion)
+    rows = store.search_products(q, chain, limit, offset=offset, sort=sort, day=day, promotion=promotion)
     return schemas.ProductPage(
         total=_total(counts, chain), chains=_chain_counts(counts), items=[schemas.Product(**_flat(row)) for row in rows]
     )
@@ -199,7 +202,59 @@ def product(chain: str, product_id: str, store: Store = StoreDep) -> schemas.Pro
         product=schemas.Product(**_flat(row)),
         history=[schemas.PricePoint(**dict(point)) for point in store.history(chain, product_id)],
         elsewhere=[schemas.Product(**_flat(other)) for other in store.same_article(row)],
+        compare=[
+            schemas.ComparedProduct(**_flat(match.row), match=match.kind) for match in compare.other_chains(store, row)
+        ],
     )
+
+
+def _amount(quantity: float, unit: str) -> str:
+    """0.25 kg -> "250 g", 1.5 l -> "1,5 l", 10 stk -> "10 Stück"."""
+    if unit == "stk":
+        return f"{quantity:g} Stück"
+    if quantity < 1:
+        return f"{quantity * 1000:g} {'g' if unit == 'kg' else 'ml'}"
+    return f"{quantity:g} {unit}".replace(".", ",")
+
+
+@router.get("/basket", tags=["products"])
+def basket(store: Store = StoreDep) -> schemas.Basket:
+    """Everyday goods at every chain: the cheapest article per kg, l or piece, priced for one shopping basket.
+    The totals compare chains on the lines they all sell."""
+    today = date.today()
+    lines: list[schemas.BasketLine] = []
+    found: dict[str, list[tuple[int, float, float]]] = {}
+    for number, item in enumerate(compare.BASKET):
+        prices = []
+        for chain, row in compare.basket_line(store, item, today).items():
+            cost, regular_cost = compare.costs(row, item.quantity)
+            prices.append(
+                schemas.BasketPrice(
+                    chain=chain, product=schemas.Product(**_flat(row)), cost=cost, regular_cost=regular_cost
+                )
+            )
+            found.setdefault(chain, []).append((number, cost, regular_cost))
+        prices.sort(key=lambda price: (price.cost, price.chain))
+        lines.append(schemas.BasketLine(label=item.label, size_text=_amount(item.quantity, item.unit), prices=prices))
+
+    # chains that sell at least half of it are compared on the lines they all have
+    full = [chain for chain, costs in found.items() if len(costs) * 2 >= len(compare.BASKET)]
+    shared = set.intersection(*({number for number, _, _ in found[chain]} for chain in full)) if full else set()
+    totals = [
+        schemas.BasketTotal(
+            chain=chain,
+            name=chain_name(chain),
+            found=len(costs),
+            total=round(sum(cost for _, cost, _ in costs), 2),
+            regular_total=round(sum(regular for _, _, regular in costs), 2),
+            shared_total=round(sum(cost for number, cost, _ in costs if number in shared), 2)
+            if chain in full
+            else None,
+        )
+        for chain, costs in found.items()
+    ]
+    totals.sort(key=lambda total: (total.shared_total is None, total.shared_total or 0, -total.found, total.name))
+    return schemas.Basket(lines=lines, chains=totals, shared=len(shared))
 
 
 @router.get("/cover/{source}/{leaflet_id}", tags=["pictures"], response_class=Response)

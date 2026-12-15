@@ -142,12 +142,59 @@ class PricePoint(Api):
     on_promotion: bool
 
 
+class ComparedProduct(Product):
+    """An article of another chain next to the one shown."""
+
+    match: Literal["same", "similar"] = Field(
+        description="same: the same article (barcode, or brand, name and size); similar: a comparable one of that size"
+    )
+
+
 class ProductDetail(Api):
     """An article with its price history."""
 
     product: Product
     history: list[PricePoint]
     elsewhere: list[Product] = Field(description="The same barcode at other chains")
+    compare: list[ComparedProduct] = Field(
+        default_factory=list, description="The best fitting article of every other chain, cheapest first"
+    )
+
+
+class BasketPrice(Api):
+    """What one chain asks for one basket line."""
+
+    chain: str
+    product: Product
+    cost: float = Field(description="Today's price for the line's quantity")
+    regular_cost: float = Field(description="The same without a promotion")
+
+
+class BasketLine(Api):
+    """One everyday article and its cheapest offer at every chain."""
+
+    label: str
+    size_text: str
+    prices: list[BasketPrice] = Field(description="Cheapest first")
+
+
+class BasketTotal(Api):
+    """The whole basket at one chain."""
+
+    chain: str
+    name: str
+    found: int = Field(description="Lines this chain sells")
+    total: float = Field(description="Sum of today's costs of the lines found")
+    regular_total: float = Field(description="Sum of the costs without promotions")
+    shared_total: Optional[float] = Field(description="Today's cost of the lines every listed chain sells")
+
+
+class Basket(Api):
+    """Everyday goods compared across chains."""
+
+    lines: list[BasketLine]
+    chains: list[BasketTotal] = Field(description="Most lines first, then the cheapest")
+    shared: int = Field(description="Lines that every chain in `chains` sells")
 
 
 class Status(Api):

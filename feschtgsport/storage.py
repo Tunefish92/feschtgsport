@@ -410,9 +410,11 @@ class Store:
         offset: int = 0,
         sort: str = "relevance",
         day: Optional[date] = None,
+        promotion: Optional[bool] = None,
     ) -> list[sqlite3.Row]:
-        """Articles containing every word. With `day`, only those still sold around that day."""
-        where, args = self._product_filter(text, chain, day)
+        """Articles containing every word. With `day`, only those still sold around that day;
+        with `promotion`, only those on promotion (True) or at their normal price (False)."""
+        where, args = self._product_filter(text, chain, day, promotion)
         relevance, relevance_args = _relevance(text) if sort == "relevance" else ("", [])
         order = _order(
             relevance, PRODUCT_SORTS[sort], "last_seen DESC", "unit_price IS NULL", "unit_price", "chain", "id"
@@ -421,16 +423,23 @@ class Store:
             f"SELECT * FROM products WHERE {where}{order} LIMIT ? OFFSET ?", [*args, *relevance_args, limit, offset]
         ).fetchall()
 
-    def count_products(self, text: str = "", day: Optional[date] = None) -> dict[str, int]:
+    def count_products(
+        self, text: str = "", day: Optional[date] = None, promotion: Optional[bool] = None
+    ) -> dict[str, int]:
         """How many articles per chain the same search finds."""
-        where, args = self._product_filter(text, None, day)
+        where, args = self._product_filter(text, None, day, promotion)
         rows = self.db.execute(f"SELECT chain, COUNT(*) FROM products WHERE {where} GROUP BY chain", args)
         return {chain: count for chain, count in rows}
 
     @staticmethod
-    def _product_filter(text: Optional[str], chain: Optional[str], day: Optional[date]) -> tuple[str, list]:
+    def _product_filter(
+        text: Optional[str], chain: Optional[str], day: Optional[date], promotion: Optional[bool] = None
+    ) -> tuple[str, list]:
         """The WHERE part shared by searching and counting articles."""
         where, args = _conditions(text, chain)
+        if promotion is not None:
+            where += " AND on_promotion = ?"
+            args.append(int(promotion))
         if day:
             where += f" AND last_seen >= date(?, '-{CURRENT_DAYS} day')"
             args.append(day.isoformat())

@@ -133,7 +133,8 @@ def client(tmp_path, chains):
         media_transport=httpx.MockTransport(chains),
         dist=dist,
     )
-    with TestClient(app) as client:
+    # a computer in the home network, which may also read the API description
+    with TestClient(app, client=("192.168.1.20", 50000)) as client:
         yield client
 
 
@@ -276,6 +277,35 @@ def test_api_docs(client):
     assert "swagger-ui" in client.get("/api/docs").text
     paths = client.get("/api/openapi.json").json()["paths"]
     assert "/api/products" in paths and "/api/admin/settings" in paths and "/api/{path}" not in paths
+    assert "/api/basket" in paths
+
+
+@pytest.mark.parametrize(
+    "address, headers",
+    [
+        ("84.115.10.20", {}),  # straight from the internet
+        ("10.0.0.5", {"host": "feschtgsport.tunefishservers.net"}),  # the public name, also at home
+        ("172.18.0.3", {"host": "10.0.0.10:8097", "cf-connecting-ip": "84.115.10.20"}),  # Cloudflare Tunnel
+        ("127.0.0.1", {"host": "tower:8097", "x-forwarded-for": "84.115.10.20, 10.0.0.2"}),  # reverse proxy
+        ("127.0.0.1", {"host": "tower", "forwarded": 'for="[2a02:8388::1]:4711";proto=https'}),
+    ],
+)
+def test_api_docs_stay_in_the_home_network(tmp_path, address, headers):
+    with TestClient(create_app(make_db(tmp_path)), client=(address, 50000)) as client:
+        for path in ("/api/docs", "/api/openapi.json", "/swagger/swagger-ui-bundle.js"):
+            answer = client.get(path, headers=headers)
+            assert answer.status_code == 404, path
+        assert client.get("/api/health", headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "address, host",
+    [("10.0.0.5", "10.0.0.10:8097"), ("192.168.1.7", "tower:8097"), ("::1", "localhost:8080"), ("10.0.0.5", "nas.lan")],
+)
+def test_api_docs_open_at_home(tmp_path, address, host):
+    with TestClient(create_app(make_db(tmp_path)), client=(address, 50000)) as client:
+        assert client.get("/api/docs", headers={"host": host}).status_code == 200
+        assert client.get("/api/openapi.json", headers={"host": host}).status_code == 200
 
 
 # ----------------------------------------------------------------------
@@ -445,3 +475,51 @@ def test_dashboard_without_data(tmp_path):
     with TestClient(create_app(str(tmp_path / "empty.db"))) as client:
         data = client.get("/api/dashboard").json()
     assert data == {"chains": [], "deals": [], "ending": [], "cheaper": [], "drops": 0, "rises": 0}
+
+
+def test_a_page_list_that_repeats_the_cover_is_not_shown(tmp_path):
+    path = str(tmp_path / "r.db")
+    with Store(path) as s:
+        cover = "https://view.publitas.com/1/2/pages/aaa-at1600.jpg"
+        s.save_leaflets(
+            [
+                Leaflet(
+                    source="billa-flugblatt",
+                    chain="billa",
+                    id="kw51",
+                    title="F",
+                    valid_to=TODAY + timedelta(days=3),
+                    page_images=[cover, cover, cover],
+                    pdf_url="https://p/part.pdf",
+                )
+            ]
+        )
+    with TestClient(create_app(path)) as client:
+        detail = client.get("/api/leaflets/billa-flugblatt/kw51").json()
+        assert detail["pageImages"] == [] and detail["pdf"] == "/api/pdf/billa-flugblatt/kw51" and detail["readable"]
+
+
+def test_android_asset_links(tmp_path, monkeypatch):
+    with TestClient(create_app(make_db(tmp_path))) as client:
+        assert client.get("/.well-known/assetlinks.json").json() == []
+        key = ":".join(["AB"] * 32)
+        monkeypatch.setenv("FESCHTGSPORT_ANDROID_FINGERPRINTS", f"{key.lower()}, not-a-key")
+        (link,) = client.get("/.well-known/assetlinks.json").json()
+        assert link["target"] == {
+            "namespace": "android_app",
+            "package_name": "net.tunefishservers.feschtgsport",
+            "sha256_cert_fingerprints": [key],
+        }
+
+
+def test_service_worker_and_manifest_are_never_kept_old(tmp_path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html>")
+    (dist / "sw.js").write_text("self.addEventListener('fetch', () => {});")
+    (dist / "manifest.webmanifest").write_text("{}")
+    with TestClient(create_app(make_db(tmp_path), dist=dist)) as client:
+        worker = client.get("/sw.js")
+        assert worker.headers["cache-control"] == "no-cache" and "javascript" in worker.headers["content-type"]
+        manifest = client.get("/manifest.webmanifest")
+        assert manifest.headers["content-type"].startswith("application/manifest+json")
