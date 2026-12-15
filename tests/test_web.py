@@ -499,19 +499,6 @@ def test_a_page_list_that_repeats_the_cover_is_not_shown(tmp_path):
         assert detail["pageImages"] == [] and detail["pdf"] == "/api/pdf/billa-flugblatt/kw51" and detail["readable"]
 
 
-def test_android_asset_links(tmp_path, monkeypatch):
-    with TestClient(create_app(make_db(tmp_path))) as client:
-        assert client.get("/.well-known/assetlinks.json").json() == []
-        key = ":".join(["AB"] * 32)
-        monkeypatch.setenv("FESCHTGSPORT_ANDROID_FINGERPRINTS", f"{key.lower()}, not-a-key")
-        (link,) = client.get("/.well-known/assetlinks.json").json()
-        assert link["target"] == {
-            "namespace": "android_app",
-            "package_name": "net.tunefishservers.feschtgsport",
-            "sha256_cert_fingerprints": [key],
-        }
-
-
 def test_service_worker_and_manifest_are_never_kept_old(tmp_path):
     dist = tmp_path / "dist"
     dist.mkdir()

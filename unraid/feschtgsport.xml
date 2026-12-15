@@ -29,7 +29,6 @@ Everything is configured in the admin area, which needs the password set below. 
 
   <Config Name="Postcode" Target="FESCHTGSPORT_PLZ" Default="1010" Mode="" Description="Austrian postcode for regional leaflets and offers. A value saved in the admin area counts more." Type="Variable" Display="always" Required="false" Mask="false">1010</Config>
 
-  <Config Name="Android key fingerprint" Target="FESCHTGSPORT_ANDROID_FINGERPRINTS" Default="" Mode="" Description="SHA-256 fingerprint of the Android app's signing key (android/README.md); lets the app run without an address bar." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID that owns the data path; the app runs as this user. Unraid default: 99 (nobody)." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
 

@@ -60,11 +60,6 @@ DOCS_PATHS = ("/api/docs", "/api/openapi.json", "/swagger/")
 FORWARDING_HEADERS = ("cf-connecting-ip", "true-client-ip", "x-real-ip", "x-forwarded-for", "forwarded")
 LOCAL_SUFFIXES = (".local", ".lan", ".home", ".internal", ".intranet", ".localdomain", ".home.arpa", ".box")
 
-# The Android app (a Trusted Web Activity, see android/README.md)
-ANDROID_FINGERPRINTS = "FESCHTGSPORT_ANDROID_FINGERPRINTS"
-ANDROID_PACKAGE = "FESCHTGSPORT_ANDROID_PACKAGE"
-DEFAULT_ANDROID_PACKAGE = "net.tunefishservers.feschtgsport"
-
 DOCS_PAGE = """<!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Feschtgsport API</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -191,28 +186,6 @@ def create_app(
     app.include_router(public.router)
     app.include_router(admin.session_router)
     app.include_router(admin.router)
-
-    @app.get("/.well-known/assetlinks.json", include_in_schema=False)
-    def asset_links() -> JSONResponse:
-        """Proves that the Android app (android/README.md) belongs to this site, so it opens without an
-        address bar. Empty until FESCHTGSPORT_ANDROID_FINGERPRINTS names the signing key."""
-        fingerprints = [part.strip().upper() for part in os.environ.get(ANDROID_FINGERPRINTS, "").split(",")]
-        fingerprints = [part for part in fingerprints if re.fullmatch(r"([0-9A-F]{2}:){31}[0-9A-F]{2}", part)]
-        if not fingerprints:
-            return JSONResponse([])
-        package = os.environ.get(ANDROID_PACKAGE) or DEFAULT_ANDROID_PACKAGE
-        return JSONResponse(
-            [
-                {
-                    "relation": ["delegate_permission/common.handle_all_urls"],
-                    "target": {
-                        "namespace": "android_app",
-                        "package_name": package,
-                        "sha256_cert_fingerprints": fingerprints,
-                    },
-                }
-            ]
-        )
 
     @app.get("/api/docs", include_in_schema=False)
     def docs() -> HTMLResponse:

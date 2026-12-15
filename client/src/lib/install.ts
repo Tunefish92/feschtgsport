@@ -10,18 +10,14 @@ export interface InstallPromptEvent extends Event {
 export interface InstallState {
   /** The browser's saved install prompt (Android Chrome, Edge, desktop Chrome), if it offered one. */
   prompt: InstallPromptEvent | null;
-  /** True when the page runs as an installed app (home screen, Android app). */
+  /** True when the page runs as an installed app (home screen or desktop window). */
   installed: boolean;
 }
 
-/** True when the page runs as an installed web app or inside the Android app. */
+/** True when the page runs as an installed web app. */
 export function runsInstalled(): boolean {
   const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  return (
-    iosStandalone ||
-    window.matchMedia?.("(display-mode: standalone)").matches === true ||
-    document.referrer.startsWith("android-app://")
-  );
+  return iosStandalone || window.matchMedia?.("(display-mode: standalone)").matches === true;
 }
 
 let state: InstallState = { prompt: null, installed: runsInstalled() };

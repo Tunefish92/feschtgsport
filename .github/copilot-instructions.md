@@ -32,7 +32,6 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
 - `feschtgsport/web/`: FastAPI. `public.py` needs no login, `admin.py` does.
   `dist/` is the built client (not committed).
 - `client/`: React 19, TypeScript, Vite, plain CSS. One folder per page.
-- `android/`: the Android app, a Trusted Web Activity built from `twa-manifest.json`.
 - `tests/`: offline pytest suite. Client tests lie next to the code.
 - `unraid/`: template, icon and installer (port 8097).
 
@@ -65,10 +64,9 @@ scripts/unraid-bundle.sh # image + installer into dist/unraid/
   forwarding header with another one, a local host name); the client shows links
   to them only there (`lib/network.ts`).
 - The page is an installable app: `client/public/manifest.webmanifest`, `sw.js`
-  (never caches `/api`), `offline.html`, the "App" button (`InstallButton`), and
-  the Android app in `android/` (Bubblewrap, `FESCHTGSPORT_ANDROID_FINGERPRINTS`
-  for `/.well-known/assetlinks.json`). `sw.js` and the manifest are served with
-  `no-cache`.
+  (never caches `/api`), `offline.html` and the "App" button (`InstallButton`), as in Beichtstuhl.
+  It is installed from the browser; there is no APK and no Android project (the
+  user's decision). `sw.js` and the manifest are served with `no-cache`.
 - Comparing across chains lives in `compare.py` (words and package size, no
   barcode needed); the basket lines are `compare.BASKET`.
 - Dropdowns are `components/Select`, check boxes `.check`, on/off settings

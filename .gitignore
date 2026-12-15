@@ -17,16 +17,3 @@ client/public/swagger/
 client/public/pdfjs/
 client/public/licenses.txt
 *.tsbuildinfo
-# the Android signing key, and the Android project Bubblewrap generates from android/twa-manifest.json
-*.keystore
-android/app/
-android/build/
-android/.gradle/
-android/gradle/
-android/gradlew*
-android/*.gradle
-android/gradle.properties
-android/manifest-checksum.txt
-android/*.apk
-android/*.aab
-android/*.idsig

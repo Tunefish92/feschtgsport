@@ -24,7 +24,7 @@ The page is in German and opens on port 8080:
   each, priced for the same amount, and which chain is cheapest for the lines they all sell.
 - **Verwaltung**: the admin area, see below.
 - **As an app**: on a phone, "App" at the top puts Feschtgsport on the home screen; it then opens full screen
-  without an address bar. On Android there is also an app to download, see [android/README.md](android/README.md).
+  without an address bar, on Android and iPhone. There is nothing to download from a store.
 
 Light and dark mode. Fonts and scripts come with the app. Only pictures of leaflet pages and articles are loaded from
 the chains' own servers, without telling them which page you came from.
@@ -97,7 +97,6 @@ Everything in this table is optional. What is saved in the admin area counts mor
 | `FESCHTGSPORT_LIDL_STORE` | from the postcode | key of one Lidl store |
 | `FESCHTGSPORT_MARKTGURU_APIKEY`, `…_CLIENTKEY` | read from marktguru.at | only needed if reading them fails |
 | `FESCHTGSPORT_DB` | `data/feschtgsport.db` | the database file |
-| `FESCHTGSPORT_ANDROID_FINGERPRINTS` | none | SHA-256 fingerprint of the Android app's signing key, see [android/README.md](android/README.md) |
 | `WEB_PORT` | `8080` | port on the host (Docker Compose) |
 | `FESCHTGSPORT_DATA` | `./data` | data folder on the host (Docker Compose) |
 | `PUID`, `PGID` | `1000` | owner of the data folder (Docker) |
@@ -206,7 +205,6 @@ feschtgsport/
   sources/       one module per chain, plus readers for the leaflet publishers
   web/           FastAPI: public.py, admin.py, login, pictures and PDFs
 client/          the page: React, TypeScript, Vite; public/ holds the app manifest and the service worker
-android/         the Android app (Trusted Web Activity), built by Bubblewrap from twa-manifest.json
 unraid/          template, icon and installer
 ```
 

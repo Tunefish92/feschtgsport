@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 – unreleased
+
+### Changed
+
+* There is no Android app to build any more. Feschtgsport becomes an app on the phone from the browser, with "App"
+  at the top of the page, on Android and iPhone alike. The setting `FESCHTGSPORT_ANDROID_FINGERPRINTS` is gone; if
+  you set it, you can remove it.
+
 ## 0.2.0 – 2026-12-15
 
 ### New

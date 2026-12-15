@@ -23,8 +23,7 @@ now send `Feschtgsport/…` as user agent, no fingerprint, one request every 2.5
 - [ ] The installer and the template on a real Unraid server (tested in a Docker container that stands in for one)
 - [ ] The page on a real phone, above all iOS Safari: swiping in the reader, full screen, safe areas, adding it to the
       home screen
-- [ ] GitHub Actions: the new jobs have not run yet; the arm64 image has never been built or started
-- [ ] The Android app: needs a signing key (android/README.md) and a release tag; never built
+- [ ] The arm64 image (built for v0.2.0) has never been started on an arm64 machine
 
 ## 3. Data the shops no longer give us
 
