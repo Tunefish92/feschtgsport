@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 – unreleased
+## 0.2.0 – 2026-12-15
 
 ### New
 
@@ -37,9 +37,6 @@
   in the admin area counts more.
 * The page is made for phones first: nothing jumps while loading, buttons are large enough to tap, and the reader
   shows when a page is still loading.
-
-### Changed (since the first 0.2.0 builds)
-
 * Dropdowns, check boxes and switches have the page's own look; where the browser allows it (Chrome, Edge), the open
   list of a dropdown does too.
 * The API description (`/api/docs`) opens only inside the home network, no longer through a public address.
@@ -53,7 +50,6 @@
   stored leaflet whose pages repeat one picture opens as PDF instead until the next collection replaces it.
 * SPAR leaflets whose flipbook lacks its settings get their pages from the page count of its preview picture.
 * SPAR goes on without the app's headers if its API refuses them, and waits longer when it locks out a burst.
-
 * SPAR delivers its full assortment again; the search it used was switched off.
 * MPREIS delivers its assortment again; the shop changed its search.
 * dm no longer stops after a few hundred articles when the shop asks for a pause.
