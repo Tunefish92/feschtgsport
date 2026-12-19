@@ -7,6 +7,16 @@
 * In Brave, Edge, Firefox, Opera and DuckDuckGo, "App" made a shortcut that the phone's app list doesn't show. These
   browsers can't do more: only Chrome installs Feschtgsport as a real app. "App" says so again and opens the page in
   Chrome with one tap; the shortcut is still one tap away.
+* Offers of Müller, dm and BIPA from marktguru are back: marktguru renamed the drugstores' industry ("Drogerie &
+  Gesundheit"), and Feschtgsport had taken them for shops outside groceries and left them out.
+* SPAR multi-buy offers name their condition again ("2 + 1 GRATIS - ab 3 Stk. je", "Mengenvorteil ab 2 Stk. je");
+  without it, the price per piece looked like a discount on a single article.
+
+### Known problems
+
+* Müller's shop answers every automated request with a challenge page since December 2026, so its own sources
+  (articles and leaflets) stop at once. Feschtgsport doesn't try to get around it; Müller's offers come through
+  marktguru.
 
 ## 0.2.2 – 2026-12-15
 

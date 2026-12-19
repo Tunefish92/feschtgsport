@@ -42,6 +42,9 @@ def test_keys_and_parse():
     )
     assert (str(o.valid_from), str(o.valid_to), o.requires_loyalty) == ("2026-12-14", "2026-12-19", True)
     assert marktguru.parse_offer(offer(2, retailer="XXXLutz", industry="Möbelhaus")) is None
+    # marktguru renamed "Drogerie" to "Drogerie & Gesundheit" in December 2026
+    drugstore = marktguru.parse_offer(offer(3, retailer="Müller", product="Shampoo", industry="Drogerie & Gesundheit"))
+    assert drugstore is not None and drugstore.chain == "mueller"
     assert marktguru.chain_slug("BILLA PLUS") == "billa-plus"
     assert marktguru.chain_slug("T&G") == "tundg"
     assert marktguru.chain_slug("INTERSPAR") == "spar"

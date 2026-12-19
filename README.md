@@ -161,7 +161,9 @@ again. Leaflets whose flipbook page lacks the page list get their pages from the
 **Müller** has answered requests that posed as a browser with a "403 Client Challenge", while it serves the same pages
 to a client that says what it is (its robots.txt allows the shop pages). So the Müller sources name themselves in the
 user agent, send no browser fingerprint and ask at most every 2.5 seconds. Should a challenge come all the same, they
-report it and stop; nothing tries to get around it. The category pages hold no articles, so the catalogue searches the
+report it and stop; nothing tries to get around it. Since December 2026 the shop answers even such a client with a
+challenge, so `mueller` and `mueller-flugblatt` stop at once; Müller's leaflet offers still come through
+`marktguru`. The category pages hold no articles, so the catalogue searches the
 shop with a list of drugstore words. PENNY and BIPA have no public leaflet source that we know of. Unimarkt left the
 market in 2025.
 

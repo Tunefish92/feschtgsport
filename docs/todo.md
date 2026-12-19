@@ -3,18 +3,20 @@
 Open items, newest last. The rework planned here on 2026-12-14 is done; what it changed stands in `CHANGELOG.md`
 under 0.2.0.
 
-## 1. Müller: not checked against the real shop with the new requests
+## 1. Müller: the shop blocks the collector
 
-**Status:** open · **Found:** 2026-12-14 · **Changed:** 2026-12-15
+**Status:** open, waiting on Müller · **Found:** 2026-12-14 · **Changed:** 2026-12-19
 
-`mueller` and `mueller-flugblatt` got a 403 challenge page while they posed as a browser (curl_cffi). A plain client
-that names itself got the normal pages (checked 2026-12-15 for `/prospekte/` and `/search/?q=shampoo`), so the sources
-now send `Feschtgsport/…` as user agent, no fingerprint, one request every 2.5 s. Not yet run from a server:
+`mueller` and `mueller-flugblatt` got a 403 challenge page while they posed as a browser (curl_cffi). On 2026-12-15 a
+plain client that names itself got the normal pages, so the sources now send `Feschtgsport/…` as user agent, no
+fingerprint, one request every 2.5 s. On 2026-12-19 the shop's CDN answered that client with a JavaScript challenge
+too (`_fs-ch` page, HTTP 403), so both sources stop at once. Passing it means imitating a browser: not done.
 
-- [ ] Does `/prospekte/` answer the collector, and do the dates still stand before each PDF link?
-- [ ] Does the search page embed product data, or do the tiles have to be read (`tiles_in`)? Which page parameter
-      does it use (`page` is assumed)?
-- [ ] Should the challenge come back: leave it. No attempt to get around it.
+Müller's leaflet offers come through `marktguru` (fixed 2026-12-19: marktguru's renamed industry "Drogerie &
+Gesundheit" had filtered them out).
+
+- [ ] Now and then try `python -m feschtgsport try mueller-flugblatt --limit 1`; if the pages come back, check that
+      the dates still stand before each PDF link and which page parameter the search uses.
 
 ## 2. Not checked on real devices
 

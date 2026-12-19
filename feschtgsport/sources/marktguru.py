@@ -136,18 +136,11 @@ CHAINS = [
     (r"denn'?s", "denns"),
     (r"transgourmet", "transgourmet"),
 ]
-GROCERY_INDUSTRIES = {
-    "Supermarkt",
-    "Supermärkte",
-    "Lebensmittel",
-    "Discounter",
-    "Drogerie",
-    "Drogerien",
-    "Getränke",
-    "Getränkemarkt",
-    "Bio-Supermarkt",
-    "Großhandel",
-}
+# Industries of the grocers and drugstores, matched by word: marktguru renames them now and then
+# ("Drogerie" became "Drogerie & Gesundheit" in December 2026, which hid every Müller, dm and BIPA offer).
+GROCERY_INDUSTRY_WORDS = re.compile(
+    r"supermarkt|lebensmittel|discounter|drogerie|getränke|bio-supermarkt|großhandel|grosshandel", re.I
+)
 
 
 def chain_slug(advertiser: Optional[str]) -> str:
@@ -191,7 +184,7 @@ def parse_offer(raw: dict) -> Optional[Offer]:
     if oid is None or not title:
         return None
     industries = {i.get("name") for i in raw.get("industries") or [] if isinstance(i, dict)}
-    if industries and not industries & GROCERY_INDUSTRIES:
+    if industries and not any(GROCERY_INDUSTRY_WORDS.search(name or "") for name in industries):
         return None  # furniture stores, electronics, fashion
     advertiser = ((raw.get("advertisers") or [{}])[0] or {}).get("name")
     validity = (raw.get("validityDates") or [{}])[0] or {}
