@@ -66,6 +66,14 @@ def _find_dates(obj: dict) -> tuple:
     return starts, ends
 
 
+def _badge_text(price: dict) -> Optional[str]:
+    """The first worded price badge, e.g. "Mengenvorteil ab 2 Stk. je"; plain "aktion" badges carry no text."""
+    for badge in price.get("priceBadges") or []:
+        if isinstance(badge, dict) and badge.get("text"):
+            return badge["text"]
+    return None
+
+
 def parse_app_item(p: dict) -> Optional[Product]:
     """One article of the app's API as a product, or None without id or price."""
     price = p.get("price") or p.get("storePrice") or {}
@@ -84,7 +92,13 @@ def parse_app_item(p: dict) -> Optional[Product]:
     size_text = p.get("name3") or p.get("quantity")
     quantity, q_unit = units.parse_size(size_text)
     starts, ends = _find_dates(price)
-    promo_text = units.clean_text(price.get("aktionsText") or price.get("promotionText") or p.get("badgeText"))
+    promo_text = units.clean_text(
+        price.get("promotionBadgeText")
+        or price.get("aktionsText")
+        or price.get("promotionText")
+        or _badge_text(price)
+        or p.get("badgeText")
+    )
     on_promo = (
         bool(price.get("inAngebot") or price.get("hasAktionsPrice") or price.get("isPreisGesenkt"))
         or regular is not None

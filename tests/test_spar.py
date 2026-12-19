@@ -177,3 +177,15 @@ async def test_spar_leaflets_without_flipbook_settings_number_their_pages(router
     (got,) = await collect_all(spar.SparLeaflets().fetch(ctx))
     assert got.pages == 16 and len(got.page_images) == 16 and got.cover == image
     assert got.page_images[15].endswith("PageNumber=16&ImageType=Normal")
+
+
+def test_multi_buy_keeps_its_condition():
+    # since December 2026 the app names the condition promotionBadgeText and lists it in priceBadges
+    item = app_item(cents=532, angebot=True)
+    item["price"]["stattPrice"] = {"isNegative": False, "integer": 7, "fraction": 99}
+    item["price"]["promotionBadgeText"] = "2 + 1 GRATIS - ab 3 Stk. je"
+    item["price"]["priceBadges"] = [{"kind": "mengenRabatt", "text": "2 + 1 GRATIS - ab 3 Stk. je"}]
+    assert spar.parse_app_item(item).promotion_text == "2 + 1 GRATIS - ab 3 Stk. je"
+    del item["price"]["promotionBadgeText"]
+    item["price"]["priceBadges"] = [{"kind": "aktion", "text": None}, {"kind": "mengenRabatt", "text": "ab 2 Stk. je"}]
+    assert spar.parse_app_item(item).promotion_text == "ab 2 Stk. je"
